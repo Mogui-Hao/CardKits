@@ -8,7 +8,7 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 
 ## 当前阶段
 
-**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面）；第三轮评审确认最终 V1 窗口模型（ADR-022：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计，不用 WinEventHook）；Windows SDK 已确认可用；**MVP 实现进行中**：步骤 1（proto + C++ 编解码）已合并 `main`；步骤 2（Host Named Pipe + IOCP）已合并 `main`；步骤 3（Host 单窗口 + DComp `IDCompositionSurface` 拷贝路径）已合并 `main`；步骤 4（共享内存帧传输）在分支 `feat/frame-transport` 中实现/待评审。
+**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面）；第三轮评审确认最终 V1 窗口模型（ADR-022：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计，不用 WinEventHook）；Windows SDK 已确认可用；**MVP 实现进行中**：步骤 1（proto + C++ 编解码）已合并 `main`；步骤 2（Host Named Pipe + IOCP）已合并 `main`；步骤 3（Host 单窗口 + DComp `IDCompositionSurface` 拷贝路径）已合并 `main`；步骤 4（共享内存帧传输）已合并 `main`；步骤 5（C++ SDK 骨架 + Scheduler 集成）在分支 `feat/sdk-cpp-scheduler` 中实现/待评审。
 
 路线图见 [docs/framework/00-overview.md](docs/framework/00-overview.md) §5 与 [design 文档 §16](桌面卡片库设计思路.md)。
 
@@ -23,8 +23,9 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 - [x] MVP 步骤 1：`proto/cardkit.proto` + framed C++ 编解码 + 单测（合并 `main`）
 - [x] MVP 步骤 2：Host Named Pipe + IOCP 握手/心跳骨架（已合并 `main`；第六轮评审 Bug 已修）
 - [x] MVP 步骤 3：Host 单窗口 + DComp root visual + `IDCompositionSurface` 拷贝路径（已合并 `main`）
-- [ ] MVP 步骤 4：共享内存帧传输（分支 `feat/frame-transport`，待评审）
-- [ ] MVP 步骤 5–9：C++ SDK 骨架、Python SDK、Clock/Weather 示例（集成完整性检查）、生命周期收口、`LayoutSnapshot`
+- [x] MVP 步骤 4：共享内存帧传输（已合并 `main`；第八轮评审修复已并入）
+- [ ] MVP 步骤 5：C++ SDK 骨架 + Scheduler 集成 + 端到端测试（分支 `feat/sdk-cpp-scheduler`，待评审）
+- [ ] MVP 步骤 6–9：Python SDK、Clock/Weather 示例（集成完整性检查）、生命周期收口、`LayoutSnapshot`
 - [ ] MVP 完成：NormalWindowMode 下 Clock + Weather 两张卡片跑通闭环
 
 **前置 Spike 结论速览**：
