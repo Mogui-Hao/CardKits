@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <filesystem>
+#include <iosfwd>
 #include <vector>
 
 namespace cardkit::host::integrity {
@@ -54,5 +56,14 @@ bool AuthorizeLaunch(const IntegrityReport& report, const IntegrityPrompt& promp
 
 // Minimal std MessageBox prompt (warning only; default button = Cancel). High-risk card-type typing is not implemented.
 bool MessageBoxPrompt(const IntegrityReport& report);
+
+// MVP warning UI core (testable console form): structured reasons, default cancel, high-risk requires typing
+// report.card_type to continue; continue-once is never persisted. Continue writes an audit log line.
+std::filesystem::path DefaultAuditLogPath();
+void AppendIntegrityAuditLog(const IntegrityReport& report, const std::wstring& decision,
+                             const std::filesystem::path& audit_path = {});
+bool ConsoleWarningPrompt(const IntegrityReport& report, std::wistream& in, std::wostream& out,
+                          const std::filesystem::path& audit_path = {});
+bool ConsoleWarningPrompt(const IntegrityReport& report);
 
 }  // namespace cardkit::host::integrity

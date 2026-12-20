@@ -37,3 +37,28 @@
 - 测试：start-provider tests 增加 prompt=false 时 `denied == nullptr` 且 `prompt_called`、错误非空、随后 prompt=true 启动成功。
 - `EnableCertPaddingCheckEnabled()`：读取 HKLM 两个 `EnableCertPaddingCheck` DWORD 并记录到 `IntegrityReport.cert_padding_check_enabled`。
 - **注意**：start-provider 测试的 probe 是未签名 exe，所以走 Warn→prompt=true；AppContainer E2E 的 python-mini python.exe 有有效签名 → Allow（无 warnings）。
+
+## MVP 收尾（第 25 轮）
+
+### 失败分层最低覆盖（测试已加）
+
+- 签名有效 + hash 不匹配 → `warn` 策略下 `Decision::Warn`（仅 Warning findings，不硬阻止）；
+- 签名缺失 + hash 匹配 → `warn` 策略下 `Decision::Warn`；
+- 签名缺失 + hash 不匹配 → `warn` 策略下 `Decision::Block`（`unsigned-hash-mismatch` High）；
+- 测试附在 `cardkit_integrity_tests`（46 checks, 0 failures）。
+
+### 工程化 warning UI 核心（`ConsoleWarningPrompt`）
+
+- `ConsoleWarningPrompt(report, in, out, audit_path)`：输出每条 finding 的级别/消息、文件、card_type、policy；
+  - 非高风险：要求输入 `y`/`yes` 才继续；默认取消（空输入/其他 = false）；
+  - **高风险**（存在 severity=High finding，例如 dev 下 unsigned+hash mismatch）：必须输入完全匹配的 `card_type` 才继续；否则取消；
+  - “仅本次继续”不写任何配置/manifest，不持久化；
+  - 继续时调用 `AppendIntegrityAuditLog(report, L"continue_once", audit_path)` —— JSON line：time、decision、card_type、exe、policy、signature、sha256、findings；默认 `%LOCALAPPDATA%\CardKit\logs\integrity.log`。
+- 测试覆盖：`n` 取消且无日志；`y` 继续并写日志；高风险错误 card_type 拒绝、正确 card_type 继续并写日志。
+- 仍未做（V1）：完整对话框形态、频率限制（60s >3 次）、明确“信任此版本并更新 manifest”二次确认流程。
+
+### 自签开发证书 + 最小签名工具链
+
+- `tools/sign-dev-provider.ps1 -FilePath <exe>`：用 `New-SelfSignedCertificate -Type CodeSigningCert` 在 `Cert:\CurrentUser\My` 创建/复用开发者证书，`Export-Certificate`/`Import-Certificate` 到 `Cert:\CurrentUser\Root` 作为开发信任根，`Set-AuthenticodeSignature -HashAlgorithm SHA256` 签名目标 exe（先拷贝副本再签）；`-Cleanup` 删除 CurrentUser My/Root 中该主题证书。需要 PowerShell 7（`pwsh.exe`，Cert 盘可用）。
+- 该脚本是开发工具，非入库证书/私钥；只用于让本机完整性 Allow 分支可实测。
+- 测试：start-provider tests 复制 probe → 通过工具签名 → `EvaluateIntegrity` Signature Valid/Allow/findings empty → `StartProviderFromManifest` 无 prompt 也可启动（**37 checks, 0 failures**）。

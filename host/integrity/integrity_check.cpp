@@ -6,6 +6,11 @@
 #include <wintrust.h>
 
 #include <cstdio>
+#include <cctype>
+#include <cwctype>
+#include <ctime>
+#include <algorithm>
+#include <iostream>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -212,6 +217,74 @@ bool MessageBoxPrompt(const IntegrityReport& report) {
   for (const auto& f : report.findings) text += L"- " + f.message + L"\n";
   text += L"\nFile: " + report.file_path + L"\nContinue for this launch only?";
   return MessageBoxW(nullptr, text.c_str(), L"CardKit Provider Integrity Warning", MB_ICONWARNING | MB_OKCANCEL | MB_DEFBUTTON2) == IDOK;
+}
+
+std::filesystem::path DefaultAuditLogPath() {
+  wchar_t buffer[32768];
+  const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", buffer, 32768);
+  if (length == 0 || length >= 32768) return {};
+  return std::filesystem::path(std::wstring(buffer, length)) / L"CardKit" / L"logs" / L"integrity.log";
+}
+
+namespace {
+std::string ToUtf8(const std::wstring& wide) {
+  if (wide.empty()) return {};
+  const int n = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+  std::string out(static_cast<size_t>(n > 0 ? n : 0), '\0');
+  if (n > 0) WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), out.data(), n, nullptr, nullptr);
+  return out;
+}
+std::string JsonEscape(const std::string& s) {
+  std::string out;
+  for (char c : s) { if (c == '\\' || c == '"') out.push_back('\\'); if (c == '\n' || c == '\r') out.push_back(' '); else out.push_back(c); }
+  return out;
+}
+}
+
+void AppendIntegrityAuditLog(const IntegrityReport& report, const std::wstring& decision, const std::filesystem::path& audit_path) {
+  const auto path = audit_path.empty() ? DefaultAuditLogPath() : audit_path;
+  if (path.empty()) return;
+  std::error_code ec;
+  std::filesystem::create_directories(path.parent_path(), ec);
+  std::ofstream out(path, std::ios::binary | std::ios::app);
+  if (!out) return;
+  std::time_t now = std::time(nullptr);
+  std::tm local{};
+  localtime_s(&local, &now);
+  char time_buffer[32];
+  std::strftime(time_buffer, sizeof(time_buffer), "%Y-%m-%dT%H:%M:%S", &local);
+  std::string line = "{\"time\":\"" + std::string(time_buffer) + "\",\"decision\":\"" + ToUtf8(decision) + "\",\"card_type\":\"" + JsonEscape(ToUtf8(report.card_type)) + "\",\"exe\":\"" + JsonEscape(ToUtf8(report.file_path)) + "\",\"policy\":\"" + JsonEscape(report.policy) + "\",\"signature\":\"" + JsonEscape(ToUtf8(SignatureStatusName(report.signature))) + "\",\"sha256\":\"" + JsonEscape(ToUtf8(report.sha256_hex)) + "\",\"findings\":[";
+  for (size_t i = 0; i < report.findings.size(); ++i) { if (i) line += ","; line += "\"" + JsonEscape(report.findings[i].kind) + "\""; }
+  line += "]}\n";
+  out.write(line.data(), static_cast<std::streamsize>(line.size()));
+}
+
+bool ConsoleWarningPrompt(const IntegrityReport& report, std::wistream& in, std::wostream& out, const std::filesystem::path& audit_path) {
+  if (report.decision == Decision::Allow) return true;
+  if (report.decision == Decision::Block) return false;
+  bool high_risk = false;
+  for (const auto& f : report.findings) if (f.severity == Severity::High) high_risk = true;
+  out << L"CardKit Provider integrity warning\n";
+  for (const auto& f : report.findings) out << L"  - [" << (f.severity == Severity::High ? L"HIGH" : (f.severity == Severity::Blocking ? L"BLOCK" : L"warn")) << L"] " << f.message << L"\n";
+  out << L"  file: " << report.file_path << L"\n  card_type: " << report.card_type << L"\n  policy: " << std::wstring(report.policy.begin(), report.policy.end()) << L"\n";
+  if (high_risk) {
+    out << L"High risk. Type the card_type to continue (anything else cancels): ";
+    std::wstring line; std::getline(in, line);
+    while (!line.empty() && (line.back() == L'\r' || line.back() == L' ' || line.back() == L'\t')) line.pop_back();
+    if (line.empty() || line != report.card_type) return false;
+  } else {
+    out << L"Continue for this launch only? [y/N]: ";
+    std::wstring line; std::getline(in, line);
+    std::wstring lower;
+    for (wchar_t c : line) lower.push_back(static_cast<wchar_t>(std::towlower(c)));
+    if (lower != L"y" && lower != L"yes") return false;
+  }
+  AppendIntegrityAuditLog(report, L"continue_once", audit_path);
+  return true;
+}
+
+bool ConsoleWarningPrompt(const IntegrityReport& report) {
+  return ConsoleWarningPrompt(report, std::wcin, std::wcout);
 }
 
 }  // namespace cardkit::host::integrity
