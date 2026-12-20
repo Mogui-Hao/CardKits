@@ -17,6 +17,7 @@
 | --- | --- | --- |
 | `card_type` | 必填非空 string | 发现主键；重复 card_type 目前未去重（Scan 按排序返回，V1 需冲突策略） |
 | `exe` | 必填非空 string → wstring | 仅保存路径；**本模块不检查文件存在/签名/哈希，也不启动** |
+| `args` | string[]，默认空 | 固定参数（`vector<wstring>`；StartProvider 追加 `--pipe-name/--connect-token`） |
 | `appcontainer_name` | string，默认空 | 保存 |
 | `display_name` / `version` | string，默认空 | 保存 |
 | `capabilities` | string[]，默认空 | 保存（未校验命名空间） |
@@ -29,7 +30,7 @@
 
 ## 3. 测试（2026-12-20）
 
-- `cardkit_manifest_store_tests`：**62 checks，0 failures**（含用户配置测试）。
+- `cardkit_manifest_store_tests`：**63 checks，0 failures**（含用户配置测试与 args 解析）。
 - 覆盖：临时目录扫描两个有效 manifest（weather 全字段 + clock 仅必填）；无效 JSON 跳过并 warning；`trust_policy=dev` manifest 被拒并 warning；非 `.json` 文件忽略；字段值/默认值/排序/来源文件；`LoadManifest` 缺失文件失败；`DefaultManifestDir()` 以 `CardKit\providers` 结尾；**UTF-8 BOM 接受**；**可选字段类型错误分别报错**；**重复 card_type 只保留文件名最小者并 warning**；**缺失目录返回空且无 warning**；**LOCALAPPDATA 未设时 DefaultManifestDir 为空**。
 - 未覆盖/未做：真实 `%LOCALAPPDATA%` 目录端到端扫描；JSON 的 `NaN`/`Infinity`/`+1` 非标准语法收紧；`\uXXXX` 转义支持；用户配置目前只有 `trust_policy` 一个字段。
 

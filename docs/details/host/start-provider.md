@@ -37,10 +37,18 @@ std::unique_ptr<StartedProvider> StartProvider(const StartProviderOptions&, std:
 - 使用 CMake 构建的探针 `cardkit_start_provider_probe.exe --sleep-ms 30000`（与测试 exe 同目录）；启动前对该目录授 SID RX。
 - 验证：`StartProvider` 成功；`pid != 0`；SID 以 `S-1-15-2-` 开头；**Host 用 `OpenProcessToken` + `TokenIsAppContainer` 确认子进程 token 确实是 AppContainer**；进程仍运行（100ms 超时）；`Changed` 前 `DuplicateHandle` 观察句柄；`provider.reset()` 关闭 Job 后 `WaitForSingleObject(watch, 4000) == WAIT_OBJECT_0`（**Job Object KILL_ON_JOB_CLOSE 生效**）。
 
-## 5. 尚未完成 / 未接入
+## 5. Manifest / Python CLI / Pipe SDDL 接入（续）
 
-- **未接入 manifest / HostScheduler / Python CLI**：`command_line`、`allowed_dirs`、`writable_dirs`、`appcontainer_name` 仍由调用方手工构造；尚未从 `Manifest` 生成 Python 命令行（`exe`/args 映射未设计/未加 manifest 字段）。
-- **未生成 pipe ACL SDDL**：PipeServer 的 `ProviderConfig.pipe_sddl` 字段已存在，但本模块未提供「AppContainer SID + 当前用户 + SYSTEM 的 pipe SDDL」生成函数；E2E 还是用普通进程、默认 pipe 安全描述符。
-- 未支持 manifest `capabilities`（当前 `CapabilityCount=0`）、stdout/stderr 重定向、进程崩溃重启、退出码上报。
+- `Manifest.args`（新增可选字段，`string[]` → `vector<wstring>`）：固定参数（如 Python 脚本路径）。
+- `BuildProviderCommandLine(manifest, pipe_name, connect_token)`：`"<exe>" "<arg1>" ... --pipe-name "<pipe>" --connect-token "<token>"`；所有参数加引号。
+- `StartProviderFromManifest(manifest, pipe_name, connect_token, error)`：`exe+args+CLI` → `StartProviderOptions`；`allowed_dirs` → RX、`writable_dirs` → M、`appcontainer_name` 必填、working_directory = exe 父目录。
+- `EnsureAppContainerSid(appcontainer_name, error)`：创建/派生 SID 字符串（调用方负责最终 `DeleteAppContainerProfile`；StartProvider 若发现已有 profile 会 derive 且不删除）。
+- `BuildPipeSddl(appcontainer_sid_string, error)`：`D:P(A;;GA;;;SY)(A;;GA;;;<当前用户SID>)(A;;GA;;;<AppContainerSID>)`，生成后用 `ConvertStringSecurityDescriptorToSecurityDescriptorW` 校验；供 `ProviderConfig.pipe_sddl` 使用。
+- 测试增加：SID 格式、SDDL 含 SID/SYSTEM 且可被 `ConvertStringSecurityDescriptorToSecurityDescriptorW` 解析、命令行含 args/`--pipe-name`/token、`StartProviderFromManifest` 真启动探针并 Job 清理；start-provider tests **25 checks, 0 failures**（manifest tests 63 checks，含 args 解析）。
+
+## 6. 尚未完成 / 未接入
+
+- **未接入 HostScheduler / 最终 E2E**：`StartProviderFromManifest` 尚未被 Host 启动流程调用；Python 在 AppContainer 里的完整链路（ACL 授权 → Python 启动 → 连 pipe → 呈现）尚未验证（探针是 C++）。
+- `capabilities` 仍为空（`CapabilityCount=0`）、无 stdout/stderr 重定向、无崩溃重启/退出码上报。
 - 尚未实现启动前完整性检查/警告 UI；StartProvider 当前不校验 exe 签名/哈希。
 - 未做网格布局与步骤 8 最终端到端（manifest 扫描 → StartProvider Clock+Weather → 网格 → 两卡同屏截图）。

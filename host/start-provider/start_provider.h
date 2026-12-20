@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "manifest_store.h"
+
 namespace cardkit::host::start_provider {
 
 struct StartProviderOptions {
@@ -47,5 +49,18 @@ class StartedProvider {
 // Creates AppContainer profile (or derives SID if it already exists), grants directory ACLs, creates the process
 // suspended in a KILL_ON_JOB_CLOSE Job Object, then resumes it. Returns nullptr + error on failure.
 std::unique_ptr<StartedProvider> StartProvider(const StartProviderOptions& options, std::wstring* error = nullptr);
+
+// Returns "S-1-15-2-..." for the AppContainer profile (creating it if needed; caller should later delete it).
+std::wstring EnsureAppContainerSid(const std::wstring& appcontainer_name, std::wstring* error = nullptr);
+
+// SDDL: protected DACL granting GENERIC_ALL to SYSTEM, current user, and the AppContainer SID.
+// Intended for PipeServer::ProviderConfig::pipe_sddl (PIPE_REJECT_REMOTE_CLIENTS remains separate).
+std::wstring BuildPipeSddl(const std::wstring& appcontainer_sid_string, std::wstring* error = nullptr);
+
+// "\\\"exe\\\" \\"arg1\\" ... --pipe-name \\"...\\" --connect-token \\"...\\"" (all args quoted).
+std::wstring BuildProviderCommandLine(const cardkit::host::store::Manifest& manifest, const std::wstring& pipe_name, const std::wstring& connect_token);
+
+// Maps a manifest to StartProviderOptions: exe+args+CLI args, allowed_dirs RX, writable_dirs M, appcontainer_name.
+std::unique_ptr<StartedProvider> StartProviderFromManifest(const cardkit::host::store::Manifest& manifest, const std::wstring& pipe_name, const std::wstring& connect_token, std::wstring* error = nullptr);
 
 }  // namespace cardkit::host::start_provider
