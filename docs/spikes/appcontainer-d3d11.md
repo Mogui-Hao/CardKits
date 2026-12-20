@@ -137,3 +137,5 @@ powershell -ExecutionPolicy Bypass -File tools/spikes/appcontainer-d3d11/run.ps1
 - Host 的 DComp surface 方案需要测帧率/拷贝开销；在 60fps 目标下是否满足预算未知。
 - MSVC 链接/运行整条 spike 尚未在脚本中切换（仅 `/c` 编译用 MSVC 验证通过）；Host 生产构建使用 MSVC + Windows SDK。
 - 共享纹理在 `Resize` 时的重建/同步、LRU 释放、帧槽 ack 与 keyed mutex 的配合尚未测。
+
+> 追加 Spike 3（第二轮评审）：见 [dcomp-shared-surface.md](dcomp-shared-surface.md)（`DCompositionCreateSurfaceHandle` 零拷贝路径，结果失败）。

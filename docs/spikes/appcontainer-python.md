@@ -146,3 +146,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/spikes/appcontainer-py
 - 打包 `python-mini` 的正式方式（wheel/嵌入式发行版）与版本矩阵；AppContainer ACL 下运行时的目录清单需在安装器/启动器里自动化。
 - AppContainer 中 Python 的 CPU/内存占用与启动时间未测。
 - Host 用 `OpenProcessToken(child)` 查询只用于验证；正式 Host 的 `GetNamedPipeClientProcessId` 身份校验流程在协议落地时再测。
+
+> 追加 Spike 4（第二轮评审）：见 [private-desktop.md](private-desktop.md)（私有桌面 + DACL + 审计）。

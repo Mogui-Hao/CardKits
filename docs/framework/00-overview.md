@@ -97,9 +97,9 @@ flowchart TB
 
 | 阶段 | 定位 | 是否在本次框架范围 |
 | --- | --- | --- |
-| **MVP 前置 Spike** | **Spike 1/2 已完成并通过评审**（2026-12-20）；**Spike 3 已测并失败**（共享 composition surface 不返回 `IDCompositionSurface`，V1 走拷贝）；Spike 4（私有桌面）待做，不阻塞 MVP。结果见 [docs/spikes/](../spikes/README.md) | 是（已做/进行中） |
+| **MVP 前置 Spike** | **Spike 1/2 已完成并通过评审**（2026-12-20）；**Spike 3 已测并失败**（共享 composition surface 不返回 `IDCompositionSurface`，V1 走拷贝）；**Spike 4 已测并通过**（私有桌面窗口不可见；`OpenDesktop("Default")` 在 AppContainer 中 err=5 被拒；Default DACL 已成功设置/恢复但未被实际触发）。结果见 [docs/spikes/](../spikes/README.md) | 是（已做/进行中） |
 | **MVP** | 空仓库跑通闭环：NormalWindowMode（单显示器）、Named Pipe + Protobuf、Host 创建共享内存 BGRA 双缓冲、Python SDK（pybind11 + Pillow）、网格布局、四回调生命周期、**AppContainer（宽松 `allowed_dirs`，SDK `StartProvider(manifest)`）+ Job Object + 启动前完整性检查（`dev` 策略 + 自签名证书 + 工程化警告 UI）**、`LayoutSnapshot`；示例 Clock + Weather | 是 |
-| **V1** | 公开 C++ SDK 与稳定 C ABI、D3D11 共享纹理（呈现走已验证的 `IDCompositionSurface` 拷贝；Spike 3 零拷贝路径失败）、AppContainer 收紧（python-mini/私有资产）、**私有桌面 + DACL 拒绝 + WinEventHook 审计**（由 Spike 4 验证）、完整性 `warn` 策略、Per-Monitor V2 + 多屏、预热池、完整状态机、桌面图标避让起步、崩溃恢复 | 否（本框架预留接口） |
+| **V1** | 公开 C++ SDK 与稳定 C ABI、D3D11 共享纹理（呈现走已验证的 `IDCompositionSurface` 拷贝；Spike 3 零拷贝路径失败）、AppContainer 收紧（python-mini/私有资产）、**私有桌面 + DACL 拒绝 + 审计**（Spike 4 验证：私有桌面通过，OpenDesktop(Default) 被拒 err=5，DACL 设置成功但未被实际触发，WinEventHook 待实现）、完整性 `warn` 策略、Per-Monitor V2 + 多屏、预热池、完整状态机、桌面图标避让起步、崩溃恢复 | 否（本框架预留接口） |
 | **V2** | WorkerW 桌面挂靠（验证目标）、DComp 动画、Provider 权限声明、帧率分级、z-order 遮挡检测、精确图标避让、完整性 `strict` 与企业策略（WDAC/AppLocker） | 否 |
 | **V3** | 第一方内嵌 DLL、多用户会话、GPU 剖析、Rust/C# 绑定示例 | 否 |
 
@@ -115,7 +115,7 @@ flowchart TB
 **追加 Spike（不阻塞 MVP，结果写入 ADR-018/019 与对应 spike 记录）**：
 
 - **Spike 3（失败，2026-12-20）**：`DCompositionCreateSurfaceHandle` → `DuplicateHandle` → `CreateSurfaceFromHandle` → `BeginDraw` 零拷贝路径失败：`CreateSurfaceFromHandle` 返回的是给 `SetContent` 用的不透明包装，Host/Provider 对其 QI `IDCompositionSurface` 均为 `0x80004002 E_NOINTERFACE`，无法 `BeginDraw`。按决策树 V1 走已验证的 `IDCompositionSurface` 拷贝；[记录](../spikes/dcomp-shared-surface.md)。
-- **Spike 4**：私有桌面 + Default 桌面 DACL 拒绝 `DESKTOP_CREATEWINDOW` + WinEventHook 审计三层窗口强制方案。通过 → V1 主防线；部分失败 → 逐层兜底，WinEventHook 永远只是审计，不是主防线。
+- **Spike 4（通过，2026-12-20）**：AppContainer + 私有桌面可 `CreateWindowExW`/`ShowWindow`；默认桌面 `FindWindowW` 找不到、截图非洋红；`EnumDesktopWindows(hDesk)` 能审计；Provider `OpenDesktopW("Default")` 被拒 err=5，`SetThreadDesktop` 无法取得句柄；Host 成功设置并恢复 Default 桌面 Deny `DESKTOP_CREATEWINDOW`（因上一步已拒绝，DACL 路径未被实际触发）；WinEventHook 审计未实现，以 EnumDesktopWindows 审计验证。见 [记录](../spikes/private-desktop.md)。
 
 ## 6. 文档地图
 

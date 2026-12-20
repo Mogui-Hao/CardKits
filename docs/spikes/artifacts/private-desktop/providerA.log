@@ -1,0 +1,8 @@
+Provider[4]: phase=A pid=11444
+Provider[4]: TokenIsAppContainer=1
+Provider[4]: initial desktop=CardKitSpike4.Private
+CreateWindowExW(title=CardKitSpike4Private) hwnd=00000000000c0c18 last_error=0
+ShowWindow done; IsWindowVisible=1
+window rect=(200,200)-(520,400)
+Provider[4][A]: private window created; sleeping 3500ms
+Provider[4][A]: destroyed; exit 0
