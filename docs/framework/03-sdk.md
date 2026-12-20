@@ -32,6 +32,8 @@ flowchart TB
 
 **阶段边界**：MVP 交付“内部 C++ 核心 + C ABI（供 Python SDK 用）+ Pillow 后端”；**不发布公开 C++ SDK 头文件**。V1 才公开 C++ SDK（头文件 + 库）并正式承诺 **C ABI 稳定**。稳定承诺不等到 V3。
 
+**Host 侧启动辅助 `StartProvider(manifest)`（MVP 交付，ADR-021）**：SDK 同一入口统一处理 manifest 校验、启动前完整性检查（ADR-020）、AppContainer profile 创建/复用、`allowed_dirs`/`writable_dirs` ACL 配置、`CreateNamedPipe` + `CreateProcess`（AppContainer + Job Object）与 pipe 名/一次性 token 下发。**MVP 与 V1 是同一代码路径**，差别只是 manifest 的目录内容（MVP 宽松：开发目录 + 系统 Python 目录；V1 收紧：`python-mini` + Provider 私有资产）。详见 [permissions-appcontainer.md](../details/host/permissions-appcontainer.md) 与 [provider-integrity.md](../details/host/provider-integrity.md)。
+
 ## 3. 帧写入路径（Python MVP）
 
 ```mermaid
@@ -54,7 +56,7 @@ sequenceDiagram
 
 - `seq` 由核心按实例递增，保证与 HitMap 绑定；像素与 HitRegion 同属一个逻辑帧。
 - Canvas 提交的像素格式：premultiplied BGRA；`dirty_rects` 是卡片本地物理像素（Host 在 `Resize` 时给出的 `pixel_size`）。
-- 核心只写 Host 已授予且为 FREE 的槽；**不创建、不转交共享对象**。槽所有权细节见 [05-frame-transport.md](05-frame-transport.md)。
+- 核心只写 Host 已授予且为 FREE 的槽；**不创建、不转交共享对象**。槽所有权细节见 [05-frame-transport.md](05-frame-transport.md) 与 [frame-transport.md](../details/protocol/frame-transport.md)。
 - Backpressure/latest-wins 由核心与 Canvas 提交路径共同遵守：Pending 只保留最新帧；不覆写 Host 正在消费的槽。
 
 ## 4. 线程与生命周期约定
@@ -94,7 +96,7 @@ sequenceDiagram
 | 卡片外轮廓圆角、外阴影、整体透明度、位移/缩放/旋转动画 | Host（DComp） | 跨卡片视觉一致；Provider 无感 |
 | 卡片内部元素圆角、文字、图标、按钮、内部动画/模糊/特效 | Provider（Canvas 后端） | 最终都是纹理内容 |
 | Python MVP 绘制 | Pillow → premultiplied BGRA | 支持文字、基本形状、图片；emoji/复杂文本不做（V1 DirectWrite） |
-| Python MVP 字体 | Pillow `ImageFont.truetype` 读 `C:\Windows\Fonts` | 仅因 MVP Provider 是普通进程；AppContainer 阶段改由 Host 注入或打包私有字体 |
+| Python MVP 字体 | Pillow `ImageFont.truetype` 读 `C:\Windows\Fonts` | Spike 2 实测：AppContainer 内系统字体默认可读，无需额外授权；V1 使用 `python-mini` 运行时 |
 | 图标/图片资源 | Provider 私有 `assets/` | 无全局图标库；共享系统图标（Host 注入位图）属 V1 之后 |
 
 ## 8. 反模式（不得违反）

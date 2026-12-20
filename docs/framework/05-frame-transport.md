@@ -1,18 +1,20 @@
 # 05 · 帧传输：模型与同步
 
-> 层级：**框架层**。描述帧槽模型、所有权/状态机、同步与背压语义、Resize/LRU 时的表面回收；字节布局、内存序、错误处理见 `docs/details/protocol/backpressure.md` 等细节文档。
+> 层级：**框架层**。描述帧槽模型、所有权/状态机、同步与背压语义、Resize/LRU 时的表面回收；字节布局、内存序、错误处理见 [docs/details/protocol/frame-transport.md](../details/protocol/frame-transport.md)。
 
 ## 1. 模型总览
 
 | 阶段 | 帧载体 | 谁创建 | 交给 Provider 的方式 | Host 消费方式 |
 | --- | --- | --- | --- | --- |
 | **MVP** | 共享内存 BGRA 位图（premultiplied，2 个 ring slot/实例） | Host（`CreateFileMapping`） | `DuplicateHandle` + `SurfaceAllocated` 控制消息 | 拷入 DComp 的 `IDCompositionSurface`（`BeginDraw`/`EndDraw`）→ `SetContent` → `Commit` |
-| **V1** | D3D11 共享纹理（`SHARED_NTHANDLE \| SHARED_KEYEDMUTEX`） | Host | `IDXGIResource1::CreateSharedHandle` → `DuplicateHandle` → Provider `ID3D11Device1::OpenSharedResource1` | keyed mutex 同步；`AcquireSync(1)` → 拷入 DComp 的 `IDCompositionSurface` → `SetContent` → `Commit` → `ReleaseSync(0)`（**不能直接把纹理作为 visual content**，Spike 1） |
+| **V1** | D3D11 共享纹理（`SHARED_NTHANDLE \| SHARED_KEYEDMUTEX`）**或 Spike 3 的共享 composition surface**（结果决定） | Host | `IDXGIResource1::CreateSharedHandle` → `DuplicateHandle` → Provider `ID3D11Device1::OpenSharedResource1`（共享纹理路径） | 共享纹理路径：keyed mutex 同步；`AcquireSync(1)` → 拷入 DComp 的 `IDCompositionSurface` → `SetContent` → `Commit` → `ReleaseSync(0)`（**不能直接把纹理作为 visual content**，Spike 1）。Spike 3 若通过：Provider `BeginDraw` 直接渲染共享 composition surface，Host `SetContent(surface)`，零拷贝 |
 | **V2** | GPU 合成优化（仍是 Host 拥有的 surface） | Host | 同上 | 同上；更优的共享 composition surface / swap chain 路径待 spike |
 
 **方向固定**：Host 创建 surface 池并主动把句柄复制进 Provider；Provider 不创建、不转交共享对象。帧像素不走 IPC 消息体。
 
 **Spike 1 修正（2026-12-20）**：`IDCompositionVisual::SetContent` 只接受 `IDCompositionSurface`、`IDXGISwapChain1` 或 `CreateSurfaceFromHandle`/`CreateSurfaceFromHwnd` 的包装对象，**不接受 `ID3D11Texture2D`**（带/不带 keyed mutex 都返回 `0x80070057 E_INVALIDARG`）。因此 Host 的呈现路径统一为：取得帧 → 拷入 DComp 的 `IDCompositionSurface`（`CreateSurface` + `BeginDraw`/`EndDraw` 返回 update surface 并拷贝）→ `SetContent(surface)` → `Commit`。V1 共享纹理省去 Provider→Host 的 CPU 拷贝，但**仍多一次 Host 侧 GPU 拷贝，不是全程零拷贝**。证据：[docs/spikes/appcontainer-d3d11.md](../spikes/appcontainer-d3d11.md)。
+
+**Spike 3（追加，不阻塞 MVP）**：第二轮评审判定 `IDCompositionSurface` 拷贝只是已验证的备选，先测更优的共享 composition surface 路径：Host `DCompositionCreateSurfaceHandle` → `DuplicateHandle` 到 AppContainer Provider → Provider（无窗口）`DCompositionCreateDevice` + `CreateSurfaceFromHandle` → `BeginDraw` 返回纹理直接渲染 → `EndDraw` → Host `SetContent(surface)` + `Commit`。**若通过**：V1 走零拷贝，拷贝降为 fallback；**若失败**：V1 走已验证的拷贝路径，并在 ADR 写明失败原因。MVP 不受影响，继续走已验证的 `IDCompositionSurface` 拷贝。
 
 ### 1.1 像素格式
 
@@ -34,7 +36,7 @@ $$
 S_{\text{slot}} = \text{align}\big(\text{sizeof}(\text{Header}) + w \cdot h \cdot 4\big),\qquad S_{\text{instance}} = 2 \cdot S_{\text{slot}}
 $$
 
-其中 $w,h$ 是卡片物理像素尺寸（Host 在 `Resize` 中下发）；header 至少含 `seq`、`width`、`height`、`dirty_rects_count`、`dirty_rects[]`、`state`。字段偏移与对齐放在 `docs/details/protocol/backpressure.md`。
+其中 $w,h$ 是卡片物理像素尺寸（Host 在 `Resize` 中下发）；header 至少含 `seq`、`width`、`height`、`dirty_rects_count`、`dirty_rects[]`、`state`。字段偏移与对齐放在 [frame-transport.md](../details/protocol/frame-transport.md)。
 
 ### 2.2 slot 状态机
 
@@ -127,4 +129,4 @@ sequenceDiagram
 | 映射/打开句柄失败 | 该实例进入错误占位；Host 记录失败；不影响其他实例。 |
 | `AcquireSync` 超时（V1） | Host 跳过该帧（旧帧继续显示）并记录告警；不能卡住合成线程。 |
 
-> 细节文档待补：`docs/details/protocol/backpressure.md`、`docs/details/host/resize.md`、`docs/details/sdk/frame-writer.md`。
+> 细节文档：[`docs/details/protocol/frame-transport.md`](../details/protocol/frame-transport.md)（已写：slot 状态/CONSUMING/pending/keyed mutex 约定）；`docs/details/host/resize.md`、`docs/details/sdk/frame-writer.md` 待补。

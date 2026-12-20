@@ -6,7 +6,7 @@
 
 Provider 是独立的计算进程，**只产出内容帧、HitRegion、KV 修改请求与 ActionRequest**。它：
 
-- 运行在用户会话中，MVP 为**普通进程 + Job Object**；V1 目标为 AppContainer（前置 Spike 验证）。
+- 运行在用户会话中；**MVP 起即为 AppContainer（宽松 `allowed_dirs` 配置，ADR-021）+ Job Object**，V1 只收紧 ACL 内容（python-mini 运行时 + 私有资产）并加私有桌面窗口强制（ADR-019 更新），**不走“普通进程 → AppContainer”迁移**。
 - **不创建、不拥有任何窗口**；所有视觉由 Host 的 `HostWindow` / `OverlayWindow` + DComp 呈现。
 - **不直接画屏幕**；MVP 通过 Pillow（Python）或 Direct2D（C++ 内部）绘制到自己的离屏缓冲，再把 premultiplied BGRA 写入 Host 授予的共享内存槽。
 - **不拥有 CardInstance**；`instance_id` 由 Host 分配，Provider 只是按消息在本地建立对应上下文。
@@ -24,9 +24,14 @@ sequenceDiagram
     participant OS as Windows
     participant P as Provider 进程
     participant SDK as SDK 调度线程
-    H->>OS: CreateNamedPipe(每 Provider 专属名)
-    H->>OS: CreateProcess(manifest.exe, argparse: pipe 名 + 一次性 token)
-    H->>OS: AssignProcessToJobObject(KILL_ON_JOB_CLOSE)
+    H->>H: 扫描 manifest（含 allowed_dirs/writable_dirs/信任字段）→ 启动前完整性检查（ADR-020）
+    alt 完整性硬阻止 / 用户取消
+        H-->>H: 不启动；显示分层警告/记录审计（细节见 details/host/provider-integrity.md）
+    else 允许启动
+        H->>OS: 解析/创建 AppContainer profile → 按 manifest 授 allowed_dirs RX / writable_dirs M
+        H->>OS: CreateNamedPipe(每 Provider 专属名) + CreateProcess(manifest.exe, AppContainer, suspended, pipe 名 + 一次性 token)
+        H->>OS: AssignProcessToJobObject(hJob) → ResumeThread
+    end
     P->>SDK: 启动 SDK 运行时，读取命令行参数
     P->>H: CreateFile(pipe) + 连接
     P->>H: Hello(proto_versions, pid, integrity, card_types, capabilities)
@@ -47,10 +52,13 @@ sequenceDiagram
 
 要点：
 
+- **SDK 的 `StartProvider(manifest)` 统一负责**：校验 manifest → 启动前完整性检查 → AppContainer profile 创建/复用 → `allowed_dirs`/`writable_dirs` ACL 配置 → `CreateNamedPipe` + `CreateProcess`（AppContainer SECURITY_CAPABILITIES + Job Object）→ 返回进程/管道句柄。**MVP 与 V1 走同一代码路径**，仅 manifest 的目录内容不同（MVP 宽松：开发目录 + 系统 Python 目录；V1 收紧：`python-mini` + Provider 私有资产，ADR-021）。
 - Host 启动 Provider 时经命令行传入该 Provider 专属的 pipe 名与一次性 token（具体参数名与编码见细节文档）；token 在建立连接和身份校验后不再作为信任依据。
 - **身份以内核查询为准**：Host 用 `GetNamedPipeClientProcessId` + 进程 token 查询（`TokenIsAppContainer`、`TokenAppContainerSid`、`TokenIntegrityLevel`）对比 manifest/预期；Hello 里的 `pid`/`integrity` 只做交叉验证。
 - 心跳：Provider 每 5s 发 `Heartbeat`；Host 15s 未收到即判失联并进入崩溃流程。
 - 版本协商：`Hello(proto_versions[])` ↔ `Welcome(selected, supported_range[])`；不兼容则 Host 拒绝并指示升级。
+- **启动前完整性检查（ADR-020，MVP 即做）**：文件可读 → PE 头基本检查 → Authenticode 签名（WinVerifyTrust）→ SHA-256 对比 `trusted_hashes` → 独占读句柄保持到 `CreateProcess` 完成（TOCTOU 缓解）。检查结果按 trust policy（`dev`/`warn`/`strict`）分层处理；详细流程、失败分层与警告 UI 要求见 [provider-integrity.md](../details/host/provider-integrity.md)。
+- **窗口边界**：MVP 阶段“Provider 不创建窗口”是架构契约（AppContainer 不阻止创建窗口，Spike 2 已证实）；V1 由私有桌面 + Default 桌面 DACL 拒绝 + WinEventHook 审计三层强制（Spike 4 验证，见 [07-security.md](07-security.md)）。
 
 ## 3. 回调契约
 
@@ -146,7 +154,7 @@ flowchart LR
 ```
 
 - **每个实例的回调串行执行**（SDK 调度线程保证同一实例的 `on_create/on_update/on_event/on_resize/...` 不并发重入）；不同实例在 MVP 可在同一调度线程顺序执行。
-- 用户代码不得自行调用 `CreateWindowEx` / 访问屏幕；即使 MVP 是普通进程，这也是 SDK 契约的一部分（V1 AppContainer 会由 OS 强制）。
+- 用户代码不得自行调用 `CreateWindowEx` / 访问屏幕；**AppContainer 不阻止窗口创建（Spike 2 实测）**，所以 MVP 阶段这是 SDK 架构契约；V1 由 Host 的私有桌面 + DACL + 审计强制。
 - `ctx.canvas` / `ctx.hit(...)` 只在对应回调作用域内有效；`commit()` 发布帧并附带自上次提交的 HitRegion 表。
 - Provider 可选后台线程（例如网络请求/文件读取），但回调仍由 SDK 调度线程串行派发；后台线程不得直接碰 Canvas 或 pipe。
 - Provider 侧 `Heartbeat` 由 SDK 内置定时器发送，不依赖用户代码。
@@ -165,8 +173,34 @@ flowchart LR
 
 ## 7. Manifest 与资产（Provider 视角）
 
-- Host 通过 `%LOCALAPPDATA%\CardKit\providers\{card_type}.json` 发现 Provider；字段：`card_type`、`exe`、`appcontainer_name`、`capabilities`、`sizes`、`display_name`、`version`（详见设计文档 §5.7）。
-- 私有资产在 exe 同目录 `assets/`；MVP 普通进程直接读；AppContainer 阶段由 Host 启动前把该目录 ACL 授权给 Provider 的 AppContainer SID。没有全局图标库与共享系统图标（V1 再做 Host 注入）。
-- 字体：Python MVP 用 Pillow `ImageFont.truetype` 读 `C:\Windows\Fonts`；emoji/复杂文本 MVP 不支持，V1 DirectWrite。
+- Host 通过 `%LOCALAPPDATA%\CardKit\providers\{card_type}.json` 发现 Provider。**第二轮评审扩展后的 manifest**（直接作为实现依据）：
 
-> 细节文档待补：`docs/details/protocol/messages.md`、`docs/details/sdk/pybind11-binding.md`、`docs/details/protocol/backpressure.md`。
+```json
+{
+  "card_type": "com.example.weather",
+  "exe": "C:\\Users\\me\\AppData\\Local\\CardKit\\providers\\weather\\weather.exe",
+  "appcontainer_name": "cardkit.weather",
+  "capabilities": [],
+  "sizes": [[2,2],[2,4],[4,4]],
+  "display_name": "Weather",
+  "version": "1.0.0",
+  "allowed_dirs": [
+    { "path": "D:\\Python\\Python313", "access": "RX" },
+    { "path": "D:\\Projects\\CardKit\\samples\\weather\\assets", "access": "RX" }
+  ],
+  "writable_dirs": [
+    { "path": "D:\\Projects\\CardKit\\samples\\weather\\state", "access": "M" }
+  ],
+  "trust_policy": "warn",
+  "trusted_hashes": ["a3f9c2e1..."],
+  "require_signature": false,
+  "require_hash_match": false
+}
+```
+
+- **新增字段语义**：`allowed_dirs`（`{path, access=RX}`，只读/执行，供解释器、运行时、资产）；`writable_dirs`（`{path, access=M}`，Provider 可写，如状态/临时输出）；`trust_policy`（manifest 的**建议**，实际生效优先级：用户配置 > manifest 建议 > 默认 `warn`；`dev` 只能由用户本机显式设置，manifest 不得声明 `dev`）；`trusted_hashes`（批准的二进制 SHA-256 列表）；`require_signature` / `require_hash_match`（manifest 声明的要求，供完整性策略评估，见详情文档）。
+- **发现与启动流程**：Host 扫描目录 → 读取/校验 manifest → 解析 `allowed_dirs`/`writable_dirs`（规范化、拒绝非法路径）→ 启动前完整性检查（ADR-020）→ AppContainer profile + ACL 配置 → `CreateNamedPipe` → `CreateProcess`（AppContainer SECURITY_CAPABILITIES）+ Job Object → pipe 握手。MVP 的 `allowed_dirs` 宽松（开发目录 + 系统 Python 目录）方便迭代，V1 收紧到 `python-mini` + Provider 私有资产（详见 [permissions-appcontainer.md](../details/host/permissions-appcontainer.md)）。
+- 私有资产在 exe 同目录 `assets/`（或 manifest 的 `allowed_dirs` 列出）；由 `StartProvider` 启动前把各目录 ACL 授权给该 Provider 的 AppContainer SID。没有全局图标库与共享系统图标（V1 再做 Host 注入）。
+- 字体：Python 用 Pillow `ImageFont.truetype` 读 `C:\Windows\Fonts`（Spike 2 证明 AppContainer 中系统字体默认即可读，无需额外授权）；emoji/复杂文本 MVP 不支持，V1 DirectWrite。
+
+> 相关细节文档：`docs/details/host/permissions-appcontainer.md`（ACL 自动化/私有桌面）、`docs/details/host/provider-integrity.md`（完整性/信任策略）、`docs/details/protocol/frame-transport.md`（帧槽）、`docs/details/sdk/pybind11-binding.md`（待补）。

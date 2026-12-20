@@ -112,4 +112,4 @@ sequenceDiagram
 
 ## 6. 待补细节文档
 
-`docs/details/protocol/messages.md`（字段表）、`versioning.md`（版本矩阵）、`backpressure.md`（Ack/latest-wins 细节）。
+`docs/details/protocol/messages.md`（字段表）、`versioning.md`（版本矩阵）、`frame-transport.md`（Ack/latest-wins 细节）。

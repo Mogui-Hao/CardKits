@@ -1,7 +1,7 @@
 # 00 · 总览：目标、角色与架构
 
 > 层级：**框架层**。本文只描述角色、模块划分、数据流、接口边界与不变量；字段、常量、算法与公式放在 `docs/details/`。
-> 状态：草案（`docs/framework-v1` 分支，待评审）。上游依据：[桌面卡片库设计思路.md](../../桌面卡片库设计思路.md)、[问题答复 2026-12-20.md](<../../Q&A/问题答复_2026-12-20-1.md>)。
+> 状态：**已评审通过（2026-12-20 第一轮）并合并 `main`**；第二轮评审决策见 [问题答复_2026-12-20-2.md](<../../Q&A/问题答复_2026-12-20-2.md>)（`docs/framework-v2` 更新，涵盖 ADR-020/021、MVP 起 AppContainer、启动前完整性检查、Spike 3/4）。上游依据：[桌面卡片库设计思路.md](../../桌面卡片库设计思路.md)、[问题答复_2026-12-20-1.md](<../../Q&A/问题答复_2026-12-20-1.md>)。
 
 ## 1. 项目定位
 
@@ -14,7 +14,7 @@ MVP 的验收目标：在 NormalWindowMode 的 Host 窗口里同时显示两张�
 | 角色 | 是什么 | 拥有什么 | 不做什么 |
 | --- | --- | --- | --- |
 | **Host** | 用户会话中的常驻 C++ 进程；桌面上每块显示器一个 `HostWindow`，另有受控 `OverlayWindow` | 窗口、DComp 视觉树、位置/尺寸/层级、surface 池、调度与生命周期、KV 与布局持久化、权限与 Action 执行 | 不理解卡片内部视觉结构；不替 Provider 决定画什么 |
-| **Provider** | 独立的计算进程（C++ / Python 等），MVP 为普通进程 + Job Object | 自己的进程内状态、离屏 Canvas、待提交帧、HitRegion、ActionRequest | 不拥有窗口/HWND；不直接画屏幕；不拥有 CardInstance；不直接读共享 surface 以外的 Host 对象 |
+| **Provider** | 独立的计算进程（C++ / Python 等），MVP 起为 **AppContainer（宽松 `allowed_dirs` 配置）+ Job Object**（ADR-021） | 自己的进程内状态、离屏 Canvas、待提交帧、HitRegion、ActionRequest | 不拥有窗口/HWND；不直接画屏幕；不拥有 CardInstance；不直接读共享 surface 以外的 Host 对象 |
 | **SDK** | 各语言的开发库：C++ 核心 + C ABI + 薄绑定 | 协议编解码、管道客户端、共享内存帧写入、生命周期回调、Canvas 抽象 | 不实现另一套协议或 IPC；不把 Host 内部对象暴露给 Provider 代码 |
 
 核心不变量（任何实现与改动都不得破坏）：
@@ -60,9 +60,9 @@ flowchart TB
         HSCH["调度与生命周期 Scheduler"]
         HIPC["IPC Server<br/>Named Pipe + IOCP"]
         HFT["帧接收 FrameTransport"]
-        HCOMP["合成 Compositor<br/>D3D11 + DComp"]
+        HCOMP["合成 Compositor<br/>D3D11 + IDCompositionSurface + DComp"]
         HSTORE["持久化 Store<br/>manifest · layout · state"]
-        HPOL["权限与策略 Policy<br/>Job Object · 校验 · 审计"]
+        HPOL["权限与策略 Policy<br/>AppContainer · Job Object · 完整性 · 审计"]
     end
     subgraph SDK["SDK"]
         CORE["C++ 核心<br/>协议 · 管道 · 帧写入 · 生命周期"]
@@ -97,20 +97,25 @@ flowchart TB
 
 | 阶段 | 定位 | 是否在本次框架范围 |
 | --- | --- | --- |
-| **MVP 前置 Spike** | **已完成**（2026-12-20）：Spike 1 = AppContainer + D3D11 共享纹理 + DComp；Spike 2 = AppContainer + Python 运行时。结果见 [docs/spikes/](../spikes/README.md) | 是（已做，待评审纳入） |
-| **MVP** | 空仓库跑通闭环：NormalWindowMode（单显示器）、Named Pipe + Protobuf、Host 创建共享内存 BGRA 双缓冲、Python SDK（pybind11 + Pillow）、网格布局、四回调生命周期、Job Object、`LayoutSnapshot`；示例 Clock + Weather | 是 |
-| **V1** | 公开 C++ SDK 与稳定 C ABI、D3D11 共享纹理、AppContainer、Per-Monitor V2 + 多屏、预热池、完整状态机、桌面图标避让起步、崩溃恢复 | 否（本框架预留接口） |
-| **V2** | WorkerW 桌面挂靠（验证目标）、DComp 动画、Provider 权限声明、帧率分级、z-order 遮挡检测、精确图标避让 | 否 |
+| **MVP 前置 Spike** | **Spike 1/2 已完成并通过评审**（2026-12-20）；追加 Spike 3（DComp 零拷贝共享 surface）与 Spike 4（私有桌面）并行，不阻塞 MVP。结果见 [docs/spikes/](../spikes/README.md) | 是（已做/进行中） |
+| **MVP** | 空仓库跑通闭环：NormalWindowMode（单显示器）、Named Pipe + Protobuf、Host 创建共享内存 BGRA 双缓冲、Python SDK（pybind11 + Pillow）、网格布局、四回调生命周期、**AppContainer（宽松 `allowed_dirs`，SDK `StartProvider(manifest)`）+ Job Object + 启动前完整性检查（`dev` 策略 + 自签名证书 + 工程化警告 UI）**、`LayoutSnapshot`；示例 Clock + Weather | 是 |
+| **V1** | 公开 C++ SDK 与稳定 C ABI、D3D11 共享纹理（呈现路径由 Spike 3 决定：零拷贝共享 composition surface 或 `IDCompositionSurface` 拷贝）、AppContainer 收紧（python-mini/私有资产）、**私有桌面 + DACL 拒绝 + WinEventHook 审计**（由 Spike 4 验证）、完整性 `warn` 策略、Per-Monitor V2 + 多屏、预热池、完整状态机、桌面图标避让起步、崩溃恢复 | 否（本框架预留接口） |
+| **V2** | WorkerW 桌面挂靠（验证目标）、DComp 动画、Provider 权限声明、帧率分级、z-order 遮挡检测、精确图标避让、完整性 `strict` 与企业策略（WDAC/AppLocker） | 否 |
 | **V3** | 第一方内嵌 DLL、多用户会话、GPU 剖析、Rust/C# 绑定示例 | 否 |
 
-**MVP 明确不做**：AppContainer、D3D11 共享纹理、公开 C++ SDK、桌面图标避让、遮挡检测、多屏、WorkerW 挂靠、键盘/文本/IME 输入、动画、emoji/复杂文本（V1 走 DirectWrite）。
+**MVP 明确不做**：D3D11 共享纹理与零拷贝呈现（Spike 3 决定 V1 路径）、公开 C++ SDK、私有桌面/窗口强制（V1）、桌面图标避让、遮挡检测、多屏、WorkerW 挂靠、键盘/文本/IME 输入、动画、emoji/复杂文本（V1 走 DirectWrite）；完整性策略只用 `dev`（`warn` 是 V1，`strict`/企业策略是 V2）。
 
-说明：两条前置 Spike 的结论可能影响 MVP/V1 的 Provider 运行模式；若 Spike 通过，仍按上表在 V1 启用 AppContainer。若失败，走“共享内存 + 普通进程 + Job Object”的 fallback，AppContainer 推后。
+**第二轮评审决定（2026-12-20）**：MVP 起就直接使用 AppContainer（宽松 `allowed_dirs` 配置），不再走“普通进程 → AppContainer”迁移——MVP 与 V1 的启动代码路径相同，仅 manifest 的 `allowed_dirs`/`writable_dirs` 内容不同（ADR-021）。MVP 同时上线启动前完整性检查与分层警告策略（MVP `dev`、V1 `warn`、V2 `strict`/企业策略；ADR-020）。私有桌面窗口强制与 DComp 零拷贝路径分别由 Spike 4、Spike 3 验证，结果决定 V1 架构。
 
 **前置 Spike 结论（2026-12-20，详见 [Spike 1](../spikes/appcontainer-d3d11.md)、[Spike 2](../spikes/appcontainer-python.md)）**：
 
 - **Spike 1**：AppContainer 内 D3D11 + Host 创建的共享纹理（`SHARED_NTHANDLE | SHARED_KEYEDMUTEX`）+ `DuplicateHandle` + `OpenSharedResource1` + keyed mutex 三帧同步均通过；**但 DComp 不能直接 `SetContent(ID3D11Texture2D)`（E_INVALIDARG）**，Host 必须拷贝到 `IDCompositionSurface`（`BeginDraw`/`EndDraw`）再 `SetContent`——V1 多一次 Host 侧 GPU 拷贝，非零拷贝；屏幕截图验证通过。
 - **Spike 2**：最小 Python 3.13.12（212.9MB）+ Pillow 12.2 + `C:\Windows\Fonts\arial.ttf` 在 AppContainer 内可运行（运行时目录授 SID RX、输出目录授 Modify）；未授权文件读写和无 capability 网络被拒；**但 `CreateWindowExW` 成功且窗口可见**——原“AppContainer 禁止创建窗口”的假设作废，V1 需 Host 策略强制无窗口契约。
+
+**追加 Spike（不阻塞 MVP，结果写入 ADR-018/019 与对应 spike 记录）**：
+
+- **Spike 3**：`DCompositionCreateSurfaceHandle` + `DuplicateHandle` + `CreateSurfaceFromHandle` 的共享 composition surface 零拷贝路径（Host 无拷贝呈现、Provider `BeginDraw` 直接渲染返回纹理、同步语义）。通过 → V1 零拷贝，拷贝降为 fallback；失败 → V1 走已验证的 `IDCompositionSurface` 拷贝并写明失败原因。
+- **Spike 4**：私有桌面 + Default 桌面 DACL 拒绝 `DESKTOP_CREATEWINDOW` + WinEventHook 审计三层窗口强制方案。通过 → V1 主防线；部分失败 → 逐层兜底，WinEventHook 永远只是审计，不是主防线。
 
 ## 6. 文档地图
 
@@ -121,9 +126,9 @@ flowchart TB
 | [02-provider.md](02-provider.md) | Provider 进程生命周期、协议交互、回调 | `docs/details/sdk/*` |
 | [03-sdk.md](03-sdk.md) | SDK 分层、C ABI 边界、Canvas 后端位置 | `docs/details/sdk/c-abi.md` 等 |
 | [04-ipc-protocol.md](04-ipc-protocol.md) | 传输、握手、消息家族、时序、错误 | `docs/details/protocol/*` |
-| [05-frame-transport.md](05-frame-transport.md) | 帧模型、surface 归属、同步、背压 | `docs/details/protocol/backpressure.md` 等 |
+| [05-frame-transport.md](05-frame-transport.md) | 帧模型、surface 归属、同步、背压 | `docs/details/protocol/frame-transport.md` 等 |
 | [06-layout.md](06-layout.md) | 布局引擎职责、坐标系统、布局槽 | `docs/details/host/layout-grid.md` 等 |
-| [07-security.md](07-security.md) | 信任模型、沙箱演进、权限边界 | `docs/details/host/permissions-appcontainer.md` |
+| [07-security.md](07-security.md) | 信任模型、沙箱、权限边界、启动前完整性、信任策略 | `docs/details/host/permissions-appcontainer.md`、`docs/details/host/provider-integrity.md` |
 | [08-lifecycle.md](08-lifecycle.md) | 状态机、调度、更新节拍、崩溃恢复 | `docs/details/algorithms/fps-tiering.md` 等 |
 | [09-decisions.md](09-decisions.md) | 关键决策记录（ADR） | — |
 
