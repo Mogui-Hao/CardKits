@@ -191,6 +191,7 @@ struct ProviderFrameTransport::Impl {
   std::vector<uint8_t> pending_pixels;
   std::vector<RectI32> pending_rects;
   uint64_t last_published_seq = 0;
+  uint32_t last_published_slot = 0;
 
   SlotHeader* Header(uint32_t index) const {
     return reinterpret_cast<SlotHeader*>(static_cast<uint8_t*>(view) + static_cast<uint64_t>(index) * slot_stride);
@@ -210,6 +211,7 @@ struct ProviderFrameTransport::Impl {
     for (uint32_t y = 0; y < height; ++y) std::memcpy(dst + static_cast<size_t>(y) * dst_pitch, bgra + static_cast<size_t>(y) * row_pitch, dst_pitch);
     header->state.store(static_cast<uint32_t>(SlotState::kReady), std::memory_order_release);
     last_published_seq = seq;
+    last_published_slot = index;
   }
   void CopyPending(uint64_t seq, const uint8_t* bgra, uint32_t row_pitch, const std::vector<RectI32>& rects) {
     pending = true; pending_seq = seq; pending_rects = rects;
@@ -228,6 +230,7 @@ uint32_t ProviderFrameTransport::height() const noexcept { return impl_ ? impl_-
 uint64_t ProviderFrameTransport::generation() const noexcept { return impl_ ? impl_->generation : 0; }
 bool ProviderFrameTransport::has_pending() const noexcept { return impl_ && impl_->pending; }
 uint64_t ProviderFrameTransport::last_published_seq() const noexcept { return impl_ ? impl_->last_published_seq : 0; }
+uint32_t ProviderFrameTransport::last_published_slot() const noexcept { return impl_ ? impl_->last_published_slot : 0; }
 
 void ProviderFrameTransport::Close() {
   if (!impl_) return;

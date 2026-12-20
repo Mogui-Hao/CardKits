@@ -51,12 +51,6 @@ class ProviderRuntime:
                                'resize', 'visible', 'event', 'state_changed', 'destroy_instance'):
             self.channel.send_ack(int(msg.get('seq', 0)), 0, '')
 
-    def _ready_slot(self):
-        for i in range(2):
-            if self.transport.slot_state(i) == SLOT_READY:
-                return i
-        return None
-
     def _publish(self) -> None:
         if self.canvas is None or self.transport is None:
             return
@@ -70,9 +64,9 @@ class ProviderRuntime:
             return
         if status != 0:
             raise RuntimeError('ProviderFrameTransport.commit returned error')
-        slot = self._ready_slot()
-        if slot is None:
-            raise RuntimeError('no READY slot after commit')
+        # The slot that was actually written is tracked by C++ (NOT inferred by scanning READY slots:
+        # an older READY slot with a lower index may still exist when commits are back-to-back).
+        slot = int(self.transport.last_published_slot())
         if not self.channel.send_frame_update(self.instance_id, self.seq, slot, self.generation):
             raise RuntimeError('send_frame_update failed')
         self.inflight_seq = self.seq
@@ -82,10 +76,10 @@ class ProviderRuntime:
             return
         if not self.transport.flush_pending():
             return
-        slot = self._ready_slot()
-        if slot is None:
+        published = int(self.transport.last_published_seq())
+        if published != self.pending_seq:
             return
-        published = self.transport.last_published_seq()
+        slot = int(self.transport.last_published_slot())
         if self.channel.send_frame_update(self.instance_id, published, slot, self.generation):
             self.pending_seq = None
             self.inflight_seq = published

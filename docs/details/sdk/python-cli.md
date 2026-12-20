@@ -52,3 +52,12 @@ python samples/clock-python/main.py --pipe-name <\\.\pipe\cardkit...> --connect-
 - **未接启动前完整性检查**：自签证书、`dev` 策略、工程化警告 UI 仍在后续步骤；当前 Python 子进程是测试直接启动，不走 `StartProvider`/AppContainer/Job Object（CLI 协议已预留，未来 `StartProvider` 按 §1 传参）。
 - ProviderRuntime 对 Ack 只发不收（Host→Provider 的 Ack pending/重试未做，按 B7 MVP 只发不重试）；ProviderRuntime 单线程同步；`read` 仍是轮询 5ms sleep。
 - Canvas 在 Weather 中 `text('Refresh')` 默认字体；emoji 不支持（见 canvas-api.md）。
+
+## 7. 线程模型、seq 与 slot_index 补充（第 11 轮问答）
+
+- **单线程**：`ProviderRuntime.run()` 是唯一事件循环；`read(50ms)`（C++ ProviderChannel 内部 PeekNamedPipe + 5ms sleep 轮询）、tick 检查、绘图、commit、发送都在同一个线程。没有 read 线程/tick 线程；Pillow Canvas 只在 `_handle(surface_allocated)` 创建，`draw()`/`commit()` 都在 run 线程，因此对 Pillow 无并发访问。
+- **frame seq**：Provider 自己维护、从 1 开始（`ProviderRuntime.seq=0`，每次 `_publish` 先 +1）、逐帧递增；CreateInstance/SurfaceAllocated 不携带初始 seq。`FrameAck.seq` 回显该帧 seq。`Envelope.seq` 是独立的控制消息序号（pybind ProviderChannel 内部 next_seq_ 从 1000 起）。
+- **slot_index 来源（已修）**：`ProviderFrameTransport.Commit` 仅返回状态；C++ 现在记录 `last_published_slot()`（以及 `last_published_seq()`），pybind 暴露；`_publish` 用 `transport.last_published_slot()` 发送 `FrameUpdate.slot_index`。**不再用 `_ready_slot()` 扫描 READY**——若旧 READY slot 仍在、两帧连发，扫描可能拿到旧 slot。`_flush_pending` 在收到 `frame_ack` 或 read 超时且 pending 存在时调用 `flush_pending()`；成功后用 `last_published_seq()/last_published_slot()` 发对应 `FrameUpdate`。
+- **CLI 完整命令**：`<python-exe> <repo-root>/samples/clock-python/main.py --pipe-name "<\\\\.\\pipe\\cardkit-py-e2e.<pid>.<n>>" --connect-token "py-e2e-token" --duration 8`；除前两个外仅测试用 `--duration`（秒；缺省 0 = 运行到 Host 关闭）；无 `--card-type`（示例脚本固定 card_types）。环境变量回退 `CARDKIT_PIPE_NAME`/`CARDKIT_CONNECT_TOKEN`。
+- **Python E2E 的 9 checks**：`launched`（CreateProcessW 成功）、`scheduler.Start`、`presented>=2`、`frame_update_count>=2`、`ack_count>=2`、`mapping_sent`、`card_created`、最终截图背景 RGB=(24,28,36)±8、accent bar RGB=(80,160,255)±8。第二帧由 Provider 本地 `tick_seconds=1.0` 驱动（不是 Host RequestUpdate）；`presented` 是 Host `PollOnce` 成功呈现的帧数（两帧 = 首帧+1s tick）。截图只在结束后取一次，两帧背景/accent 相同，**不单独证明时间文字改变/第二帧内容差异**，只证明最终呈现像素。
+- **API 形态**：回调配置，不是类继承。`ProviderRuntime(pipe, token, card_types, draw, tick_seconds=None, max_seconds=None, on_event=None)`；Weather 示例定义模块级 `def on_event(msg: dict) -> bool` 并传 `on_event=on_event`，`draw(canvas)` 闭包读写模块级 `STATE`。

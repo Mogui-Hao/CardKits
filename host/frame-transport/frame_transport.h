@@ -130,6 +130,8 @@ class ProviderFrameTransport {
   bool FlushPending();
   bool has_pending() const noexcept;
   uint64_t last_published_seq() const noexcept;
+  // Slot index written by the most recent successful Publish (Commit or FlushPending).
+  uint32_t last_published_slot() const noexcept;
 
   uint32_t width() const noexcept;
   uint32_t height() const noexcept;

@@ -140,6 +140,7 @@ class PyFrameTransport {
   uint32_t width() const { return transport_.width(); }
   uint32_t height() const { return transport_.height(); }
   uint64_t last_published_seq() const { return transport_.last_published_seq(); }
+  uint32_t last_published_slot() const { return transport_.last_published_slot(); }
   void close() { transport_.Close(); }
  private:
   cardkit::frame::ProviderFrameTransport transport_;
@@ -170,5 +171,6 @@ PYBIND11_MODULE(_native, m) {
       .def("width", &PyFrameTransport::width)
       .def("height", &PyFrameTransport::height)
       .def("last_published_seq", &PyFrameTransport::last_published_seq)
+      .def("last_published_slot", &PyFrameTransport::last_published_slot)
       .def("close", &PyFrameTransport::close);
 }
