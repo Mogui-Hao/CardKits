@@ -105,7 +105,7 @@ flowchart TB
 
 **MVP 明确不做**：D3D11 共享纹理与零拷贝呈现（Spike 3 决定 V1 路径）、公开 C++ SDK、私有桌面/窗口强制（V1）、桌面图标避让、遮挡检测、多屏、WorkerW 挂靠、键盘/文本/IME 输入、动画、emoji/复杂文本（V1 走 DirectWrite）；完整性策略只用 `dev`（`warn` 是 V1，`strict`/企业策略是 V2）。
 
-**第二轮评审决定（2026-12-20）**：MVP 起就直接使用 AppContainer（宽松 `allowed_dirs` 配置），不再走“普通进程 → AppContainer”迁移——MVP 与 V1 的启动代码路径相同，仅 manifest 的 `allowed_dirs`/`writable_dirs` 内容不同（ADR-021）。MVP 同时上线启动前完整性检查与分层警告策略（MVP `dev`、V1 `warn`、V2 `strict`/企业策略；ADR-020）。私有桌面窗口强制由 Spike 4 验证（待做）；Spike 3 已失败，V1 走已验证的拷贝路径。
+**第二轮评审决定（2026-12-20）**：MVP 起就直接使用 AppContainer（宽松 `allowed_dirs` 配置），不再走“普通进程 → AppContainer”迁移——MVP 与 V1 的启动代码路径相同，仅 manifest 的 `allowed_dirs`/`writable_dirs` 内容不同（ADR-021）。MVP 同时上线启动前完整性检查与分层警告策略（MVP `dev`、V1 `warn`、V2 `strict`/企业策略；ADR-020）。私有桌面窗口强制由 Spike 4 验证通过（私有桌面不可见；OpenDesktop(Default) 被拒 err=5；Default DACL 未实际触发；WinEventHook 待实现）；Spike 3 已失败，V1 走已验证的拷贝路径。
 
 **前置 Spike 结论（2026-12-20，详见 [Spike 1](../spikes/appcontainer-d3d11.md)、[Spike 2](../spikes/appcontainer-python.md)）**：
 
