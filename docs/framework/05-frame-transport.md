@@ -6,11 +6,13 @@
 
 | 阶段 | 帧载体 | 谁创建 | 交给 Provider 的方式 | Host 消费方式 |
 | --- | --- | --- | --- | --- |
-| **MVP** | 共享内存 BGRA 位图（premultiplied，2 个 ring slot/实例） | Host（`CreateFileMapping`） | `DuplicateHandle` + `SurfaceAllocated` 控制消息 | 拷贝到 D3D11 纹理 → DComp visual |
-| **V1** | D3D11 共享纹理（`SHARED_NTHANDLE \| SHARED_KEYEDMUTEX`） | Host | `CreateSharedHandle` → `DuplicateHandle` → `OpenSharedResource1` | 作为 DComp visual content（GPU）；keyed mutex 同步 |
-| **V2** | GPU 合成优化（仍是 Host 拥有的 surface） | Host | 同上 | 同上 |
+| **MVP** | 共享内存 BGRA 位图（premultiplied，2 个 ring slot/实例） | Host（`CreateFileMapping`） | `DuplicateHandle` + `SurfaceAllocated` 控制消息 | 拷入 DComp 的 `IDCompositionSurface`（`BeginDraw`/`EndDraw`）→ `SetContent` → `Commit` |
+| **V1** | D3D11 共享纹理（`SHARED_NTHANDLE \| SHARED_KEYEDMUTEX`） | Host | `IDXGIResource1::CreateSharedHandle` → `DuplicateHandle` → Provider `ID3D11Device1::OpenSharedResource1` | keyed mutex 同步；`AcquireSync(1)` → 拷入 DComp 的 `IDCompositionSurface` → `SetContent` → `Commit` → `ReleaseSync(0)`（**不能直接把纹理作为 visual content**，Spike 1） |
+| **V2** | GPU 合成优化（仍是 Host 拥有的 surface） | Host | 同上 | 同上；更优的共享 composition surface / swap chain 路径待 spike |
 
 **方向固定**：Host 创建 surface 池并主动把句柄复制进 Provider；Provider 不创建、不转交共享对象。帧像素不走 IPC 消息体。
+
+**Spike 1 修正（2026-12-20）**：`IDCompositionVisual::SetContent` 只接受 `IDCompositionSurface`、`IDXGISwapChain1` 或 `CreateSurfaceFromHandle`/`CreateSurfaceFromHwnd` 的包装对象，**不接受 `ID3D11Texture2D`**（带/不带 keyed mutex 都返回 `0x80070057 E_INVALIDARG`）。因此 Host 的呈现路径统一为：取得帧 → 拷入 DComp 的 `IDCompositionSurface`（`CreateSurface` + `BeginDraw`/`EndDraw` 返回 update surface 并拷贝）→ `SetContent(surface)` → `Commit`。V1 共享纹理省去 Provider→Host 的 CPU 拷贝，但**仍多一次 Host 侧 GPU 拷贝，不是全程零拷贝**。证据：[docs/spikes/appcontainer-d3d11.md](../spikes/appcontainer-d3d11.md)。
 
 ### 1.1 像素格式
 
@@ -81,7 +83,7 @@ sequenceDiagram
     H-->>P: SurfaceAllocated(instance_id, handle 值, slot 数/偏移/尺寸等)
     P->>P: MapViewOfFile(handle)；初始化本地缓冲
     P->>P: 写 FREE slot → READY + FrameUpdate
-    H->>H: 消费（CONSUMING）→ 合成 → FREE + FrameAck
+    H->>H: 消费（CONSUMING）→ 拷入 IDCompositionSurface 呈现 → FREE + FrameAck
     Note over H,P: Resize / LRU / Destroy 时：Host 停用并回收旧表面
     H-->>P: SurfaceReleased(instance_id)
     P->>P: UnmapViewOfFile；丢弃本地帧缓存；不再写旧句柄
@@ -95,9 +97,9 @@ sequenceDiagram
 
 ## 3. 共享纹理（V1）与同步
 
-- Host 用 `D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX` 创建纹理 → `CreateSharedHandle` → `DuplicateHandle` 到 Provider 进程 → `SurfaceAllocated`。Provider `OpenSharedResource1` 打开，取得 `IDXGIKeyedMutex`。
-- **keyed mutex 约定**：Provider 是生产者：`AcquireSync(0)` → 渲染 → `ReleaseSync(1)`；Host 是消费者：`AcquireSync(1)` → 合成 → `ReleaseSync(0)`。初始 key 为 0，属于第一个取得者（Provider）。
-- Host 用 `IDCompositionVisual::SetContent` 把共享表面挂为 visual content；等待/超时策略与 frame 通知见细节文档。
+- Host 用 `D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX` 创建纹理 → `IDXGIResource1::CreateSharedHandle` → `DuplicateHandle` 到 Provider 进程 → `SurfaceAllocated`。Provider 用 `ID3D11Device1::OpenSharedResource1` 打开，取得 `IDXGIKeyedMutex`。
+- **keyed mutex 约定**：Provider 是生产者：`AcquireSync(0)` → 渲染 → `ReleaseSync(1)`；Host 是消费者：`AcquireSync(1)` → 拷贝到 `IDCompositionSurface` 的 update texture → `EndDraw` → `SetContent(surface)` → `Commit` → `ReleaseSync(0)`。初始 key 为 0，属于第一个取得者（Provider）。
+- **DComp 呈现（Spike 1 证实）**：Host 不能把共享纹理直接传给 `IDCompositionVisual::SetContent`（`E_INVALIDARG`）；必须经 `IDCompositionSurface` 拷贝呈现，因此 V1 不只是 Provider→Host 共享纹理，还要在 Host 侧做一次 GPU 拷贝。是否有更轻的路径（`DCompositionCreateSurfaceHandle` + `CreateSurfaceFromHandle` 的共享 composition surface、或 `IDXGISwapChain1`）待后续 spike。等待/超时策略与 frame 通知见细节文档。
 - `FrameUpdate` 仍只做通知；`seq` 与 `FrameAck` 语义与 MVP 相同。槽/帧数量与队列在 V1 调整时需更新本节。
 
 ```mermaid
@@ -109,7 +111,7 @@ sequenceDiagram
     P->>T: AcquireSync(0) → 渲染 → ReleaseSync(1)
     P-->>H: FrameUpdate(instance_id, seq)
     H->>T: AcquireSync(1, 超时)
-    H->>H: visual.SetContent(tex) + Commit
+    H->>H: 拷入 IDCompositionSurface（BeginDraw/EndDraw）→ SetContent(surface) + Commit
     H->>T: ReleaseSync(0)
     H-->>P: FrameAck(instance_id, seq)
 ```

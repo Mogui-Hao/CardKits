@@ -36,7 +36,7 @@ flowchart TB
         IPC["IPC Server<br/>每 Provider 一条 Named Pipe · IOCP"]
         FT["FrameTransport<br/>surface 池 · slot 所有权 · 帧接收"]
         WIN["WindowManager<br/>HostWindow · OverlayWindow"]
-        COMP["Compositor<br/>D3D11 纹理 · DComp 视觉树"]
+        COMP["Compositor<br/>D3D11 · IDCompositionSurface · DComp 视觉树"]
         INP["InputRouter<br/>HitMap · 命中测试 · 坐标换算"]
     end
     APP --> STORE
@@ -72,7 +72,7 @@ flowchart TB
 | **Scheduler** | 生命周期状态机；产生 `RequestUpdate(TICK/USER/VISIBLE)`；帧合并与就绪判定；响应超时看门狗；可见性信号驱动暂停/恢复；发 `Resize`/`Visible` 等命令 | 解码、绘制 | IPC、Registry、FrameTransport、ProviderHost |
 | **FrameTransport** | surface 池所有权（Host 创建、`DuplicateHandle`）、slot 状态机、帧接收/丢弃、`FrameAck`、Resize 时重建、LRU 释放 | 像素合成、协议编解码 | IPC、Compositor、Scheduler |
 | **WindowManager** | 创建/维护每显示器 `HostWindow`（全屏、`WS_EX_NOACTIVATE`、`HTTRANSPARENT` 命中）与受控 `OverlayWindow`；窗口消息泵；把输入消息交给 InputRouter | 卡片内容、视觉布局细节 | Compositor、InputRouter |
-| **Compositor** | D3D11 设备/纹理上传（MVP 从 BGRA 槽拷入纹理）、DComp root visual 与卡片 visual 的增删/偏移/裁剪/圆角/阴影/透明度；按合成周期提交 | 帧槽生命周期、Provider 调度 | FrameTransport、Registry、WindowManager |
+| **Compositor** | D3D11 设备 + DComp 视觉树；把帧内容更新到 DComp 的 `IDCompositionSurface`（`BeginDraw`/`EndDraw`；MVP 从 BGRA 槽拷入 update texture，V1 从 keyed-mutex 共享纹理拷入）；DComp root visual 与卡片 visual 的增删/偏移/裁剪/圆角/阴影/透明度；按合成周期提交 | 帧槽生命周期、Provider 调度 | FrameTransport、Registry、WindowManager |
 | **InputRouter** | 以各卡片最新已消费帧的 HitMap 做从顶到底的命中测试；屏幕坐标 → 卡片本地物理像素；生成 `Event` | 理解按钮语义、执行 Action | WindowManager、Registry、Scheduler |
 | **Policy** | 权限/能力校验、Action 限流与审计、Job Object 限额策略（MVP：Job Object + 可选限额） | 具体执行 | ProviderHost、Scheduler、InputRouter |
 | **Store** | 读 manifest 目录；原子持久化 `layout.json` 与 `state/{instance_id}.json`；启动恢复 | 协议、UI | App、Registry、Layout |
@@ -150,14 +150,16 @@ sequenceDiagram
     IPC->>FT: 标记实例有新帧 / 投递 UI 就绪
     Note over UI: 合成周期到点（不等待 Provider）
     UI->>FT: 取最新 READY(seq) → 置 CONSUMING
-    UI->>UI: 拷 BGRA 到 D3D11 纹理 / 更新局部
-    UI->>D: visual.SetContent + Commit
+    UI->>UI: BeginDraw(IDCompositionSurface) → 拷/更新 BGRA 到 update texture → EndDraw
+    UI->>D: visual.SetContent(surface) + Commit
     UI->>FT: 消费完置 FREE
     UI-->>P: FrameAck(instance_id, seq)
     P->>P: 收到 Ack，slot 可复用
 ```
 
 更精确的槽状态机、背压与并发不变量见 [05-frame-transport.md](05-frame-transport.md)。
+
+**Spike 1 修正（2026-12-20）**：`IDCompositionVisual::SetContent` 不接受 `ID3D11Texture2D`（带/不带 keyed mutex 都返回 `E_INVALIDARG`）；Host 统一通过 DComp 拥有的 `IDCompositionSurface` 呈现（`CreateSurface` → `BeginDraw` → 拷贝 → `EndDraw` → `SetContent(surface)` → `Commit`）。V1 共享纹理因此多一次 Host 侧 GPU 拷贝；证据见 [docs/spikes/appcontainer-d3d11.md](../spikes/appcontainer-d3d11.md)。
 
 ### 4.3 输入 → 事件 → Action
 

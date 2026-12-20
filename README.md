@@ -8,15 +8,21 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 
 ## 当前阶段
 
-**阶段：MVP 准备（框架评审 + 前置 Spike）**。尚未有可运行实现。
+**阶段：框架评审 + MVP 实现准备**。框架文档与两条 MVP 前置 Spike 已完成（2026-12-20），等待评审；尚无 MVP 可运行实现。
 
 路线图见 [docs/framework/00-overview.md](docs/framework/00-overview.md) §5 与 [design 文档 §16](桌面卡片库设计思路.md)。
 
 - [x] 仓库初始化（`main` 首提交：README + 总览 + `.gitignore`）
-- [ ] 框架文档评审（分支 `docs/framework-v1`）
-- [ ] MVP 前置 Spike 1：AppContainer + D3D11 共享纹理 + DComp
-- [ ] MVP 前置 Spike 2：AppContainer + Python 运行时
+- [ ] 框架文档评审（分支 `docs/framework-v1`，待评审）
+- [x] MVP 前置 Spike 1：[AppContainer + D3D11 共享纹理 + DComp](docs/spikes/appcontainer-d3d11.md)（通过但需修正 DComp 呈现路径）
+- [x] MVP 前置 Spike 2：[AppContainer + Python 运行时](docs/spikes/appcontainer-python.md)（Python/Pillow 通过；实测 AppContainer 不禁止创建窗口）
 - [ ] MVP 实现：NormalWindowMode 下 Clock + Weather 两张卡片跑通闭环
+
+**前置 Spike 结论速览**：
+
+- **Spike 1**：AppContainer 内 D3D11 + Host 创建的共享纹理（NTHANDLE + keyed mutex）+ `DuplicateHandle` + `OpenSharedResource1` + keyed mutex 三帧同步通过；但 **DComp 不能直接 `SetContent(ID3D11Texture2D)`**（E_INVALIDARG），Host 必须拷贝到 `IDCompositionSurface`（BeginDraw/EndDraw）再 `SetContent`，故 V1 多一次 Host 侧 GPU 拷贝（非零拷贝）。
+- **Spike 2**：最小 Python 3.13.12（212.9MB）+ Pillow 12.2 + 系统 `arial.ttf` 在 AppContainer 内可运行（运行时目录授 SID RX、输出目录授 Modify）；未授权文件读写与网络被拒；**但 AppContainer 不禁止 `CreateWindowExW`（创建的窗口可见，Host 确认），安全模型需以 Host 策略强制“无窗口契约”**。
+- **工具链现状**：本机 VS 2026 的 MSVC 工具集存在，但缺 Windows SDK（dcomp.h/d3d11.h 等）；两条 Spike 暂用 MinGW-w64 GCC 13.1 编译。正式 Host 构建（C++20 / MSVC）前需补齐 Windows SDK 或明确过渡工具链。
 
 ## 目录结构
 
@@ -43,6 +49,16 @@ cardkit/
 ## 如何运行示例
 
 当前阶段尚无可运行示例。MVP 完成后，本节将给出从仓库构建 Host、安装 `clock-python` / `weather-python` manifest、以及运行 `cardkit-cli add ...` 的完整命令。
+
+目前可运行的是两条前置 Spike（均为独立实验，不是 MVP 实现）：
+
+```powershell
+# Spike 1: AppContainer + D3D11 共享纹理 + DComp（MinGW 编译；需要交互桌面做屏幕截图验证）
+powershell -ExecutionPolicy Bypass -File tools/spikes/appcontainer-d3d11/run.ps1
+
+# Spike 2: AppContainer + Python（首次 -RebuildMini 复制约 213MB 最小运行时）
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/spikes/appcontainer-python/run.ps1 -RebuildMini
+```
 
 ## 贡献流程
 

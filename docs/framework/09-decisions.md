@@ -105,3 +105,18 @@
 - **背景**：新增项目工作要求（Q&A 第二部分）要求框架是骨架、实现是血肉，先评审后编码。
 - **决策**：`docs/framework/`（模块、数据流、状态机、接口边界、时序）先于实现并需评审；`docs/details/` 一功能一文件（算法、公式、字段、边界）；代码模块必须有对应细节文档才能提交；文档必须用 Mermaid 图，涉及计算/阈值/性能估算处用 LaTeX；分支模型 main/feat/docs/fix；Conventional Commits；PR 描述引用框架章节；首提交仅含 README + 00-overview + .gitignore。
 - **后果**：当前分支 `docs/framework-v1` 待评审；框架文档变更需先评审再代码；本 ADR 自身也受该流程约束。
+
+## ADR-018 · DComp 呈现改走 Host 的 `IDCompositionSurface` 拷贝（Spike 1，2026-12-20）
+
+- **背景**：原设计假设 Host 把 Provider 的共享纹理直接作为 `IDCompositionVisual` 的 visual content（设计文档 §17.4 `visual->SetContent(sharedSurface)`，并据此称 V1 共享纹理“零拷贝”）。Spike 1 实测：`SetContent(ID3D11Texture2D*)` 对带/不带 keyed mutex 的纹理都返回 `0x80070057 E_INVALIDARG`；文档确认 `SetContent` 只接受 `IDCompositionSurface`、`IDXGISwapChain1` 或 `CreateSurfaceFromHandle/Hwnd` 包装对象。
+- **决策**：V1 使用 Host 创建的 D3D11 共享纹理（`SHARED_NTHANDLE | SHARED_KEYEDMUTEX`）+ keyed mutex（Provider 0→1，Host 1→0）作为 Provider→Host 的帧载体；Host 取得帧后拷贝到 DComp 的 `IDCompositionSurface`（`CreateSurface` → `BeginDraw` → `CopySubresourceRegion` → `EndDraw` → `SetContent(surface)` → `Commit`）。MVP 共享内存同样经 `IDCompositionSurface` 呈现。接受每帧一次 Host 侧 GPU 拷贝；**不再宣称 V1 全程零拷贝**。
+- **证据**：[docs/spikes/appcontainer-d3d11.md](../spikes/appcontainer-d3d11.md)：AppContainer 内 D3D11 设备 + Host 共享纹理 + `DuplicateHandle` + `OpenSharedResource1` + keyed mutex 三帧读回通过；`SetContent(sharedTex)` 与 `SetContent(localTex)` 均 E_INVALIDARG；经 `IDCompositionSurface` 路径后屏幕截图中心像素 `RGB=(204,51,51)` 与第 3 帧一致。
+- **后果**：设计文档 §8.1/§8.3/§12.4/§12.6/§14/§17.4 与框架 01/05 已改；API 细节（`IDXGIResource1::CreateSharedHandle`、`ID3D11Device1::OpenSharedResource1`）已写入 §17.2。后续可另立 spike 评估 `DCompositionCreateSurfaceHandle`/共享 composition surface 或 `IDXGISwapChain1` 能否减少拷贝。
+
+## ADR-019 · AppContainer 不禁止窗口创建：无窗口契约需 Host 强制（Spike 2，2026-12-20）
+
+- **背景**：原设计/问答认为 AppContainer 下 `CreateWindowExW` 会被 OS 拒（“物理上无法创建窗口”），并据此把“Provider 无窗口”当成 AppContainer 的强制结果。Spike 2 在一个 `TokenIsAppContainer=1`、`CapabilityCount=0` 的 Python 子进程中实测：`CreateWindowExW` 成功（`last_error=0`）、`ShowWindow` 后 `IsWindowVisible=true`，Host `FindWindowW` 找到同一 pid 的可见窗口。
+- **决策**：修正安全表述——AppContainer 强制的是文件/网络等默认拒绝（Spike 2：未授权写用户 Temp / 读 `NTUSER.DAT` 被拒，无 capability 网络 WSAEACCES 10013）；**窗口创建必须由 Host 额外策略强制**；V1 采用对所有 Provider（含 AppContainer）按 PID 的 `EnumWindows`/`FindWindow` 扫描，发现本进程窗口即终止（待实现/验证）；私有桌面/窗口站等更强方案另评估。
+- **同时确认**：最小 Python 3.13.12（212.9MB，含 stdlib、DLLs、Pillow，排除其他 site-packages）+ Pillow 12.2 + `C:\Windows\Fonts\arial.ttf` 能在 AppContainer 内运行并渲染 PNG；所需授权：运行时目录授 SID `FILE_READ_EXECUTE`（递归）、可写输出目录授 Modify；系统字体无需额外授权。
+- **证据**：[docs/spikes/appcontainer-python.md](../spikes/appcontainer-python.md)、[result.json](../spikes/artifacts/appcontainer-python/result.json)、[Host 日志](../spikes/artifacts/appcontainer-python/host-run.log)。
+- **后果**：设计文档 §5.2/§11.1/§11.3/§11.5/§14 与框架 07 已改；安全模型不再把“无窗口”归因于 AppContainer，而列为 V1 待实现的 Host 策略；窗口扫描对普通进程与 AppContainer 一视同仁。
