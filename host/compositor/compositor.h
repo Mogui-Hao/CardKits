@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -36,6 +37,10 @@ class Compositor {
 
   // Removes the card visual and releases its surface; commits the visual tree.
   bool RemoveCard(uint64_t instance_id, std::wstring* error = nullptr);
+
+  // Optional window-client-coordinate tap callback (WM_LBUTTONDOWN lParam is already client coords).
+  // Callback runs on the UI thread inside PumpMessages/DispatchMessage, before HostScheduler::PollOnce.
+  void SetPointerDownHandler(std::function<void(int32_t, int32_t)> handler);
 
   HWND window() const;
   void PumpMessages();

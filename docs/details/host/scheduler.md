@@ -88,6 +88,6 @@ sequenceDiagram
 
 ## 6. Event 注入与双卡（步骤 7 收尾）
 
-- `OnMessage(kFrameUpdate)` 保存 `FrameUpdate.hits[]`；`InjectTapAtWindow(window_x, window_y)` 做窗口→卡片本地坐标换算、反向命中测试（跳过 `pass_through`）并发送 `Event{TAP, hit_id, local_x, local_y}`。当前只有直接调用 API，尚未接真实 `WM_LBUTTONDOWN`。
+- `OnMessage(kFrameUpdate)` 保存/清空重填 `FrameUpdate.hits[]`；`InjectTapAtWindow(window_x, window_y)` 做窗口客户区坐标→卡片本地坐标换算（只减 `offset`，无 DPI 缩放）、反向命中测试（跳过 `pass_through`）并发送 `Event{TAP, hit_id, local_x, local_y}`。**已接真实窗口消息**：`Compositor::SetPointerDownHandler` 在 `WM_LBUTTONDOWN` 调用回调；E2E 用 `PostMessageW` 触发；仍仅左键 down，无捕获/抬起/drag/hover。
 - 两个 `HostScheduler` 对象（各自一个 `PipeServer`）+ 一个共享 `Compositor` 可以实现 Clock/Weather 双卡同屏（E2E 已验证，15 checks、0 failures）；`HostScheduler` 本身仍是单实例。
 - 仍未接 `StartProvider`/AppContainer/Job Object、启动前完整性检查/警告 UI。

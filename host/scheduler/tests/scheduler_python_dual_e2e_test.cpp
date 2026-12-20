@@ -131,6 +131,12 @@ int main() {
   CHECK(clock_presented >= 1); CHECK(weather_presented >= 1);
   CHECK(weather_scheduler->frame_update_count() >= 1);  // hits[] from the initial Weather FrameUpdate are stored
 
+  // Real window message path: WM_LBUTTONDOWN -> Compositor::Impl::WndProc -> pointer handler -> HostScheduler.
+  bool tap_ok = false;
+  compositor.SetPointerDownHandler([&](int32_t x, int32_t y) {
+    if (weather_scheduler->InjectTapAtWindow(x, y)) tap_ok = true;
+  });
+
   compositor.PumpMessages(); DwmFlush(); Sleep(150); compositor.PumpMessages();
   const Capture before = CaptureWindow(compositor.window());
   const Rgb clock_bg = PixelAt(before, 20 + 178, 20 + 148);
@@ -139,9 +145,11 @@ int main() {
   CHECK(Near(clock_bg.r, 24) && Near(clock_bg.g, 28) && Near(clock_bg.b, 36));
   CHECK(Near(weather_bg.r, 20) && Near(weather_bg.g, 40) && Near(weather_bg.b, 70));
 
-  // Click the Weather Refresh button (window coords: card offset (220,20) + button center local (53,113)).
-  const bool tap_sent = weather_scheduler->InjectTapAtWindow(220 + 53, 20 + 113);
-  CHECK(tap_sent);
+  // Click the Weather Refresh button with a real WM_LBUTTONDOWN message (client coords: offset (220,20) + button center (53,113)).
+  const LPARAM lparam = MAKELPARAM(220 + 53, 20 + 113);
+  CHECK(PostMessageW(compositor.window(), WM_LBUTTONDOWN, MK_LBUTTON, lparam) != FALSE);
+  for (int i = 0; i < 50 && !tap_ok; ++i) { compositor.PumpMessages(); Sleep(5); }
+  CHECK(tap_ok);
   const auto event_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(6);
   while (weather_presented < 2 && std::chrono::steady_clock::now() < event_deadline) {
     weather_presented += weather_scheduler->PollOnce();
