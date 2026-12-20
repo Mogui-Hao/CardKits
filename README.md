@@ -4,7 +4,7 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 
 **框架文档入口：[docs/framework/00-overview.md](docs/framework/00-overview.md)**
 
-> 设计来源：[桌面卡片库设计思路.md](桌面卡片库设计思路.md)（原始交接文档，已按 2026-12-20 答复修订）；问答与工作要求：[Q&A/问题答复 2026-12-20.md](<Q&A/问题答复 2026-12-20.md>)。
+> 设计来源：[桌面卡片库设计思路.md](桌面卡片库设计思路.md)（原始交接文档，已按 2026-12-20 答复修订）；问答与工作要求：[Q&A/问题答复_2026-12-20-1.md](<Q&A/问题答复_2026-12-20-1.md>)。
 
 ## 当前阶段
 
@@ -62,6 +62,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/spikes/appcontainer-py
 
 ## 贡献流程
 
-所有改动遵守 **框架先行 → 细节文档 → 代码 → 验证 → Conventional Commits** 的流程，完整规则见 [CONTRIBUTING.md](CONTRIBUTING.md)（摘自 [Q&A 第二部分](<Q&A/问题答复 2026-12-20.md>)）。
+所有改动遵守 **框架先行 → 细节文档 → 代码 → 验证 → Conventional Commits** 的流程，完整规则见 [CONTRIBUTING.md](CONTRIBUTING.md)（摘自 [Q&A 第二部分](<Q&A/问题答复_2026-12-20-1.md>)）。
 
 每次开工前对照 [docs/framework/00-overview.md](docs/framework/00-overview.md) 确认模块、数据流与状态机约束；涉及框架变更必须先改框架文档并评审通过。

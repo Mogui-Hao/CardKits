@@ -8,7 +8,7 @@
 
 ## 1. 目的
 
-回答 [问题答复 2026-12-20.md](<../../Q&A/问题答复 2026-12-20.md>) 的 Spike 2：
+回答 [问题答复 2026-12-20.md](<../../Q&A/问题答复_2026-12-20-1.md>) 的 Spike 2：
 
 1. **未打包 AppContainer 里能不能跑 Python 3.13 + Pillow？** 需要给 AppContainer SID 授哪些目录的 `FILE_READ_EXECUTE`？
 2. 字体（`C:\Windows\Fonts`）、`DLLs`、stdlib、`site-packages` 各需要什么授权？

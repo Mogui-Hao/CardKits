@@ -8,7 +8,7 @@
 
 ## 1. 目的
 
-回答实现前必须知道的问题（见 [问题答复 2026-12-20.md](<../../Q&A/问题答复 2026-12-20.md>) 第三部分）：
+回答实现前必须知道的问题（见 [问题答复 2026-12-20.md](<../../Q&A/问题答复_2026-12-20-1.md>) 第三部分）：
 
 1. 未打包 AppContainer 进程能否创建/使用 D3D11 设备，打开 Host 给的共享纹理（`OpenSharedResource1`）并在其上渲染？
 2. Host 创建的共享纹理（`D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX`）能否用 `DuplicateHandle` 交给 AppContainer 进程，并用 `IDXGIKeyedMutex` 跨进程同步？
