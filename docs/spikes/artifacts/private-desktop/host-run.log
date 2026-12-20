@@ -1,0 +1,29 @@
+Host[4]: exe=D:\Projects\Github\CardKit\tools\spikes\private-desktop\build\spike_private_desktop.exe
+Host[4]: DeleteAppContainerProfile(pre) hr=0x00000000
+Host[4]: SID=S-1-15-2-3572102919-915383684-130362938-2174585615-3998213833-4110464639-3447278202
+Host[4]: icacls grant RX rc=0
+Host[4]: CreateDesktopW(CardKitSpike4.Private) handle=000000000000023c err=0
+GrantDesktopAccess(mask=0xF01FF) err=0
+LaunchProvider(phase=A desktop=CardKitSpike4.Private) CreateProcess ok=1 err=0
+Host[4][A]: EnumDesktopWindows(private) title=CardKitSpike4Private found=00000000000c0c18 pid=11444
+Host[4][A]: FindWindowW(default desktop, CardKitSpike4Private)=0000000000000000 (expected NULL)
+CaptureRect(200,200,320,200) center RGB=(21,21,23) magenta=0
+Host[4][A]: default desktop screenshot center magenta=0 (expected 0)
+Host[4][A]: provider exit=0
+LaunchProvider(phase=B desktop=CardKitSpike4.Private) CreateProcess ok=1 err=0
+Host[4][B0 no DACL]: FindWindowW(default, CardKitSpike4Default)=0000000000000000
+CaptureRect(200,200,320,200) center RGB=(21,21,23) magenta=0
+Host[4][B0 no DACL]: default desktop screenshot center magenta=0
+Host[4][B0]: provider exit=0
+SetDefaultDesktopDeny: OpenDesktop(Default, WRITE_DAC) handle=00000000000000b8 err=183
+SetDefaultDesktopDeny: SetSecurityInfo(deny DESKTOP_CREATEWINDOW) err=0
+LaunchProvider(phase=B desktop=CardKitSpike4.Private) CreateProcess ok=1 err=0
+Host[4][B1 with DACL deny]: FindWindowW(default, CardKitSpike4Default)=0000000000000000 (expected NULL)
+CaptureRect(200,200,320,200) center RGB=(21,21,23) magenta=0
+Host[4][B1 with DACL deny]: default desktop screenshot center magenta=0 (expected 0)
+Host[4][B1]: provider exit=0
+RestoreDefaultDesktop: SetSecurityInfo(old DACL) err=0
+Host[4]: DeleteAppContainerProfile(post) hr=0x00000000
+Host[4]: icacls revoke rc=0
+Host[4]: denySet=1
+SPIKE4 RESULT: PASS
