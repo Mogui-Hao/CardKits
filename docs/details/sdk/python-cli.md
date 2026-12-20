@@ -47,8 +47,8 @@ python samples/clock-python/main.py --pipe-name <\\.\pipe\cardkit...> --connect-
 
 ## 6. 尚未完成 / 已知限制
 
-- **Weather 未端到端**：Weather 示例与 `on_event` 已写，但 HostScheduler 还没有输入命中/`Event` 注入路径（需要把鼠标/击点转成 `Event` 并带 `hit_id`）；因此“Event 驱动刷新按钮”还没有真实闭环验证。
-- **两卡同屏未验证**：现在 HostScheduler 每个对象仍是单 Provider/单实例；C++ e2e 与 Python e2e 都只验证单卡。要达到原验收（NormalWindowMode 下 Clock 2×2 + Weather 2×2 同时显示），需要多实例 Scheduler/Layout 或在一个 Compositor 上编排两个独立 Scheduler（代码结构允许，但未实现/验证）。
+- **Weather 已端到端（步骤 7 收尾，见 §8）**：HostScheduler 现在保存 `FrameUpdate.hits[]` 并提供 `InjectTapAtWindow(window_x, window_y)`；Weather 示例通过 `send_frame_update` 上报刷新按钮 `HitRegion(id=1)`；测试直接注入窗口坐标 tap → Event(TAP, hit_id=1) → `on_event` 22↔24 → 新帧 → 文本像素变化 210（断言 ≥10）。
+- **两卡同屏已验证（步骤 7 收尾，见 §8）**：用两个 `PipeServer` + 两个 `HostScheduler` 对象共享同一个 `Compositor`（Clock 实例 id=1 @ (20,20)，Weather id=2 @ (220,20)），同时启动两个 Python 子进程；双卡背景/文本像素截图验证通过。HostScheduler 每个对象仍是单 Provider/单实例；尚未重构为单个 Scheduler 的多实例 map。
 - **未接启动前完整性检查**：自签证书、`dev` 策略、工程化警告 UI 仍在后续步骤；当前 Python 子进程是测试直接启动，不走 `StartProvider`/AppContainer/Job Object（CLI 协议已预留，未来 `StartProvider` 按 §1 传参）。
 - ProviderRuntime 对 Ack 只发不收（Host→Provider 的 Ack pending/重试未做，按 B7 MVP 只发不重试）；ProviderRuntime 单线程同步；`read` 仍是轮询 5ms sleep。
 - Canvas 在 Weather 中 `text('Refresh')` 默认字体；emoji 不支持（见 canvas-api.md）。
@@ -61,3 +61,12 @@ python samples/clock-python/main.py --pipe-name <\\.\pipe\cardkit...> --connect-
 - **CLI 完整命令**：`<python-exe> <repo-root>/samples/clock-python/main.py --pipe-name "<\\\\.\\pipe\\cardkit-py-e2e.<pid>.<n>>" --connect-token "py-e2e-token" --duration 8`；除前两个外仅测试用 `--duration`（秒；缺省 0 = 运行到 Host 关闭）；无 `--card-type`（示例脚本固定 card_types）。环境变量回退 `CARDKIT_PIPE_NAME`/`CARDKIT_CONNECT_TOKEN`。
 - **Python E2E 的 9 checks**：`launched`（CreateProcessW 成功）、`scheduler.Start`、`presented>=2`、`frame_update_count>=2`、`ack_count>=2`、`mapping_sent`、`card_created`、最终截图背景 RGB=(24,28,36)±8、accent bar RGB=(80,160,255)±8。第二帧由 Provider 本地 `tick_seconds=1.0` 驱动（不是 Host RequestUpdate）；`presented` 是 Host `PollOnce` 成功呈现的帧数（两帧 = 首帧+1s tick）。截图只在结束后取一次，两帧背景/accent 相同，**不单独证明时间文字改变/第二帧内容差异**，只证明最终呈现像素。
 - **API 形态**：回调配置，不是类继承。`ProviderRuntime(pipe, token, card_types, draw, tick_seconds=None, max_seconds=None, on_event=None)`；Weather 示例定义模块级 `def on_event(msg: dict) -> bool` 并传 `on_event=on_event`，`draw(canvas)` 闭包读写模块级 `STATE`。
+
+- **D3–D5（MVP backlog / 注意）**：① `surface_allocated` 若已有旧 `transport`，当前直接覆写而没有 `close()`（旧 MapViewOfFile view 会泄漏）——MVP 无 resize，V1 resize/generation 重建时必须先 `transport.close()` 并丢弃旧 pending。② `run()` 收到消息后 `continue` 会跳过后面的 tick 检查；Host 持续发事件时本地 tick 可能饿死（MVP Clock 无事件流，可接受；V1 需每次循环都检查 tick 截止时间）。③ `_ack` 用 `int(msg.get('seq', 0))`；当前 Host 消息 seq 均 >0，MVP 安全，V1 加校验。
+
+## 8. 步骤 7 收尾：Event 注入、Weather 端到端、双卡同屏
+
+- **Host 命中输入**：[scheduler.cpp](../../../host/scheduler/scheduler.cpp) `OnMessage(kFrameUpdate)` 保存 `FrameUpdate.hits[]`；`InjectTapAtWindow(window_x, window_y)` 减去卡片 offset 得到本地坐标，反向遍历 hits（跳过 `pass_through`），若在 rect 内则 `Connection::Send(Event{instance_id, type=TAP(1), hit_id, local_x, local_y, modifiers=0})`；无命中返回 false。**当前由调用方直接调用 `InjectTapAtWindow`（E2E 注入窗口坐标）；尚未接真实 `WM_LBUTTONDOWN`/鼠标捕获循环。**
+- **hits 上送**：pybind `send_frame_update(..., hits=...)` 接受 `[{id,x,y,w,h,kind,pass_through,cursor}]` 列表并写入 `FrameUpdate.hits`；`ProviderRuntime` 新增可选 `hits` 回调（每次 publish/flush_pending 发送）。Weather 示例 `hits()` 返回刷新按钮矩形 `{id:1, x:10,y:95,w:86,h:36, kind:TAP, pass_through:false, cursor:HAND}`，`on_event` 在 `event_type==1 && hit_id==1` 时 22↔24 切换并重绘。
+- **双卡 E2E**（`host/scheduler/tests/scheduler_python_dual_e2e_test.cpp`，CTest `cardkit_scheduler_python_dual_e2e_test`）：窗口 420×220；Clock 卡 180×150 @ (20,20)，Weather 卡 180×150 @ (220,20)，两个 Python 子进程；两个 PipeServer/HostScheduler 共用一个 Compositor。验证两卡背景 RGB、Weather 按钮 tap（窗口坐标 273,133）返回 true、Event 后的新帧、**Weather 温度文本区域前后截图 changed pixels = 210（断言 ≥10）**、Event 后两卡仍在。**15 checks, 0 failures**；全量 CTest **8/8 passed**（2026-12-20）。
+- **仍待完成**：真实 Win32 鼠标消息→InjectTap、`StartProvider` + AppContainer/Job Object、启动前完整性检查/自签证书/工程化警告 UI、生命周期收口/`LayoutSnapshot`。

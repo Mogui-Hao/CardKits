@@ -25,7 +25,8 @@ class ProviderRuntime:
 
     def __init__(self, pipe_name: str, connect_token: str, card_types: Sequence[str], draw: Callable[[Canvas], None],
                  tick_seconds: Optional[float] = None, max_seconds: Optional[float] = None,
-                 on_event: Optional[Callable[[dict], bool]] = None):
+                 on_event: Optional[Callable[[dict], bool]] = None,
+                 hits: Optional[Callable[[], Sequence[dict]]] = None):
         if _native is None:
             raise RuntimeError('cardkit._native is not built (need pybind11 + cardkit_python_native)')
         self.pipe_name = pipe_name
@@ -35,6 +36,7 @@ class ProviderRuntime:
         self.tick_seconds = tick_seconds
         self.max_seconds = max_seconds
         self.on_event = on_event
+        self.hits = hits
         self.channel = None
         self.transport = None
         self.canvas = None
@@ -54,8 +56,8 @@ class ProviderRuntime:
     def _publish(self) -> None:
         if self.canvas is None or self.transport is None:
             return
-        if self.pending_seq is not None:  # latest-wins: wait for a FREE slot before producing another frame
-            return
+        # Always go through Commit: when both slots are busy, C++ CopyPending replaces the pending frame
+        # with this newest one (latest-wins). Do not early-return here.
         self.seq += 1
         frame = self.canvas.commit()
         status = self.transport.commit(self.seq, frame.bgra)
@@ -67,9 +69,11 @@ class ProviderRuntime:
         # The slot that was actually written is tracked by C++ (NOT inferred by scanning READY slots:
         # an older READY slot with a lower index may still exist when commits are back-to-back).
         slot = int(self.transport.last_published_slot())
-        if not self.channel.send_frame_update(self.instance_id, self.seq, slot, self.generation):
+        hit_list = self.hits() if self.hits is not None else None
+        if not self.channel.send_frame_update(self.instance_id, self.seq, slot, self.generation, hit_list):
             raise RuntimeError('send_frame_update failed')
         self.inflight_seq = self.seq
+        self.pending_seq = None  # a newer direct publish superseded any older pending frame
 
     def _flush_pending(self) -> None:
         if self.pending_seq is None:
@@ -80,7 +84,8 @@ class ProviderRuntime:
         if published != self.pending_seq:
             return
         slot = int(self.transport.last_published_slot())
-        if self.channel.send_frame_update(self.instance_id, published, slot, self.generation):
+        hit_list = self.hits() if self.hits is not None else None
+        if self.channel.send_frame_update(self.instance_id, published, slot, self.generation, hit_list):
             self.pending_seq = None
             self.inflight_seq = published
 
@@ -101,8 +106,13 @@ class ProviderRuntime:
                 raise RuntimeError('ProviderFrameTransport.open(handle) failed')
             self.draw(self.canvas)
             self._publish()
-        elif kind == 'request_update' or kind == 'visible':
+        elif kind == 'request_update':
             if self.canvas is not None:
+                self.draw(self.canvas)
+                self._publish()
+        elif kind == 'visible':
+            # Visible(false) = paused; only Visible(true) triggers a redraw.
+            if msg.get('visible', True) and self.canvas is not None:
                 self.draw(self.canvas)
                 self._publish()
         elif kind == 'event':

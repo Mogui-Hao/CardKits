@@ -83,3 +83,11 @@ sequenceDiagram
 - **B1–B3 backlog**：呈现失败目前仅 `OutputDebugStringW`，无正式日志；`instance_` 在 `OnConnected` 发送失败时清理；e2e 的 `provider_thread.join()` 依赖 Provider 内部 Read 的 3s 超时（8s deadline 后 join 最多再等 3s）——可接受但 CI 需知悉。
 - **ActionRequest 现状**：MVP Scheduler 不执行任何 action；Provider 会收到 `Ack(code=1, Unknown)`。步骤 7 的 Clock/Weather 刷新按钮需要先实现 ActionRequest 处理（OpenApp/SetKv 等）。
 - `FrameUpdate` 只用于计数，没有利用通知做唤醒；`PollOnce` 轮询即可工作（符合框架：通知只做加速）。
+
+- **D1（slot_index 仅 advisory）**：`HostScheduler::OnMessage` 对 `FrameUpdate` 只 `++frame_update_count`，**不读 `slot_index`**。Host 消费帧靠 `HostFrameTransport::AcquireLatest()` 自己扫描全部 slot 取最大 seq（再 CAS READY→CONSUMING），因此 `FrameUpdate.slot_index` 当前是 **advisory / diagnostic** 字段（Provider 仍必须上报正确值，便于未来多 buffer 呈现等；不要以为 Host 在用它定位 slot）。这也正是旧 slot_index bug 被 E2E 掩盖的原因——Host 根本没读该字段。
+
+## 6. Event 注入与双卡（步骤 7 收尾）
+
+- `OnMessage(kFrameUpdate)` 保存 `FrameUpdate.hits[]`；`InjectTapAtWindow(window_x, window_y)` 做窗口→卡片本地坐标换算、反向命中测试（跳过 `pass_through`）并发送 `Event{TAP, hit_id, local_x, local_y}`。当前只有直接调用 API，尚未接真实 `WM_LBUTTONDOWN`。
+- 两个 `HostScheduler` 对象（各自一个 `PipeServer`）+ 一个共享 `Compositor` 可以实现 Clock/Weather 双卡同屏（E2E 已验证，15 checks、0 failures）；`HostScheduler` 本身仍是单实例。
+- 仍未接 `StartProvider`/AppContainer/Job Object、启动前完整性检查/警告 UI。

@@ -45,6 +45,10 @@ class HostScheduler : public ipc::IpcEventHandler {
   // Call on the UI thread once per composition cycle. Returns 1 if a frame was copied to the compositor.
   int PollOnce();
 
+  // MVP input path: window-relative coordinates -> card-local coords -> hit test against hits from the
+  // latest FrameUpdate -> Event{TAP, hit_id, local_x, local_y} -> Connection::Send. Returns false if no hit.
+  bool InjectTapAtWindow(int32_t window_x, int32_t window_y);
+
   int ack_count() const;
   int frame_update_count() const;
   bool mapping_sent() const;

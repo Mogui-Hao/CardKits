@@ -143,3 +143,5 @@ flowchart TB
 - **Resize/generation（B8）**：generation 变化时旧 mapping 失效；Host 必须发新 `SurfaceAllocated` + 新 handle，Provider 应停用旧 mapping（当前步骤尚未实现编排；见步骤 5）。
 - **Backlog（C 级）**：`DuplicateTo` 可将 `FILE_MAP_ALL_ACCESS` 缩窄为 `FILE_MAP_READ | FILE_MAP_WRITE`；`Create` 的 memset 保留用于清零 reserved（placement new 覆盖所有已命名字段）。
 - **本步未接**：IPC 的 `SurfaceAllocated/SurfaceReleased/FrameUpdate/FrameAck` 消息编排与 Scheduler（步骤 5）；Resize/LRU/generation 重建；V1 keyed-mutex 共享纹理；多生产者/多消费者；`AcquireLatest` 目前是轮询 API（不依赖通知）。
+
+- **D1（slot_index advisory）**：MVP HostScheduler 不依赖 `FrameUpdate.slot_index` 消费帧；`AcquireLatest` 扫描所有 slot 的 `state/seq` 取最大 READY。Provider 仍必须上报正确的 slot_index（C++ `last_published_slot()`）；未来多 buffer/回放可能将其升级为权威字段。

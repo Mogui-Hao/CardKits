@@ -107,9 +107,22 @@ class PyChannel {
     auto* h = env.mutable_heartbeat(); h->set_seq(hb_seq); h->set_sent_time_unix_ms(static_cast<uint64_t>(GetTickCount64()));
     return channel_.Send(env);
   }
-  bool send_frame_update(uint64_t instance_id, uint64_t seq, uint32_t slot_index, uint64_t generation) {
+  bool send_frame_update(uint64_t instance_id, uint64_t seq, uint32_t slot_index, uint64_t generation, py::object hits) {
     cardkit::v1::Envelope env; env.set_seq(next_seq_++); env.set_protocol_version(1);
     auto* f = env.mutable_frame_update(); f->set_instance_id(instance_id); f->set_seq(seq); f->set_slot_index(slot_index); f->set_generation(generation);
+    if (!hits.is_none()) {
+      for (py::handle item : hits) {
+        py::dict d = py::reinterpret_borrow<py::dict>(item);
+        auto* h = f->add_hits();
+        h->set_id(d["id"].cast<uint32_t>());
+        auto* r = h->mutable_rect();
+        r->set_x(d["x"].cast<int32_t>()); r->set_y(d["y"].cast<int32_t>());
+        r->set_w(d["w"].cast<int32_t>()); r->set_h(d["h"].cast<int32_t>());
+        h->set_kind(static_cast<cardkit::v1::HitKind>(d["kind"].cast<int>()));
+        if (d.contains("pass_through")) h->set_pass_through(d["pass_through"].cast<bool>());
+        if (d.contains("cursor")) h->set_cursor(static_cast<cardkit::v1::Cursor>(d["cursor"].cast<int>()));
+      }
+    }
     return channel_.Send(env);
   }
   void close() { channel_.Close(); }
@@ -159,7 +172,7 @@ PYBIND11_MODULE(_native, m) {
       .def("read", &PyChannel::read)
       .def("send_ack", &PyChannel::send_ack, py::arg("ack_seq"), py::arg("code") = 0, py::arg("message") = "")
       .def("send_heartbeat", &PyChannel::send_heartbeat)
-      .def("send_frame_update", &PyChannel::send_frame_update)
+      .def("send_frame_update", &PyChannel::send_frame_update, py::arg("instance_id"), py::arg("seq"), py::arg("slot_index"), py::arg("generation"), py::arg("hits") = py::none())
       .def("close", &PyChannel::close);
   py::class_<PyFrameTransport>(m, "ProviderFrameTransport")
       .def(py::init<>())
