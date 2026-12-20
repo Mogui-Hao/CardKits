@@ -91,7 +91,7 @@ B_{\text{copy}} = 4 \cdot w \cdot h \quad\text{bytes（dirty rects 时可只拷 
 $$
 
 - Spike 1 实测：256×256 三帧（蓝/绿/红）→ Host 读回 BGRA 正确 → `IDCompositionSurface` 路径 → GDI 屏幕截图中心 RGB=(204,51,51)；`SetContent(sharedTex)` 与 `SetContent(localTex)` 均 `0x80070057`。
-- **Spike 3（待跑，不阻塞 MVP）**：若 `DCompositionCreateSurfaceHandle` + `CreateSurfaceFromHandle` 的共享 composition surface 通过，V1 可改走零拷贝路径；本文件届时更新 V1 章节。MVP 继续使用本拷贝路径。
+- **Spike 3（已跑，失败，2026-12-20）**：`CreateSurfaceFromHandle` 返回的是 presentation surface 包装，不是可 `BeginDraw` 的 `IDCompositionSurface`；V1 不追 `Presentation.h`/`IPresentationManager`，等 V1 实测性能数据后再决定是否开 spike。MVP/V1 继续使用本 `IDCompositionSurface` 拷贝路径（见 [ADR-018](../framework/09-decisions.md) 与 [dcomp-shared-surface.md](../../spikes/dcomp-shared-surface.md) §8）。
 - 可视化证据（截图属测试产物，不入库）：本地运行 Spike 1 脚本可在 build 目录重新生成截图。
 
 ## 6. 实现核对清单
@@ -101,3 +101,13 @@ $$
 - [ ] `BeginDraw` 返回的 `offset` 被用于写入位置。
 - [ ] `EndDraw` → `Commit` 成功后才归还帧并发 FrameAck。
 - [ ] 失败路径不卡死 slot/合成线程。
+
+## 7. 实现状态（分支 `feat/host-compositor`，2026-12-20）
+
+- 实现文件：[host/compositor/compositor.h](../../../host/compositor/compositor.h)、[compositor.cpp](../../../host/compositor/compositor.cpp)；CMake target `cardkit_host_compositor`；冒烟测试 [host/compositor/tests/compositor_smoke_test.cpp](../../../host/compositor/tests/compositor_smoke_test.cpp)。
+- API：`Compositor::Initialize(instance, title, WindowBounds, error)`；`CreateCard(instance_id, width, height, offset_x, offset_y, error)`；`UpdateCardBGRA(instance_id, width, height, bgra, row_pitch, error)`；`RemoveCard(instance_id, error)`；`PumpMessages()`；`Shutdown()`。
+- 初始化：`WS_POPUP` + `WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST` 单窗口；`D3D11CreateDevice(..., D3D11_CREATE_DEVICE_BGRA_SUPPORT, ...)`；`DCompositionCreateDevice` → `CreateTargetForHwnd(hwnd, TRUE)` → root visual → `Commit`。
+- 卡片：每张卡一个 `IDCompositionVisual` + `IDCompositionDevice::CreateSurface(BGRA_UNORM, PREMULTIPLIED)`；`visual->SetContent(surface)`、`SetOffsetX/Y`、`root->AddVisual`。
+- 更新（MVP 全帧 BGRA）：`UpdateSubresource(uploadTexture)` → `surface->BeginDraw(nullptr, IID_IDXGISurface, ...)`（使用返回的 `offset`）→ `QI ID3D11Texture2D` → `CopySubresourceRegion(updateTex, 0, offset.x, offset.y, ...)` → `D3D11_QUERY_EVENT` 等待 → `EndDraw()` → `Commit()`。**BeginDraw 成功后任何失败路径都会调用 EndDraw**；BeginDraw 失败不调用 EndDraw。从不 `SetContent(ID3D11Texture2D)`。
+- 局限（后续步骤）：仅全帧更新（未接入 dirty rects/FrameTransport）；每个 Compositor 仅一个窗口（MVP 单屏）；未接入 Scheduler/IPC/输入命中；未实现 device-lost 重建；未实现 resize（`RemoveCard`+`CreateCard` 可重建）；无日志模块（返回 `error` 字符串）。
+- 冒烟测试（真实窗口 + 屏幕 GDI 截图，2026-12-20，MSVC 19.51 / Windows SDK 10.0.28000.0）：**13 checks, 0 failures**。两卡同时显示：Card A 中心 RGB=(204,51,51)、Card B 中心 RGB=(30,100,220)；A 第二帧更新为 (20,180,60)；`CreateCard` 重复 id、非法尺寸更新、`RemoveCard` 未知 id 均被拒绝。截图不落盘/不入库。
