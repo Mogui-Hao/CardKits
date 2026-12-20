@@ -1,12 +1,13 @@
 param(
-  [Parameter(Mandatory=$true)][string]$FilePath,
+  [string]$FilePath = '',
   [string]$Subject = 'CN=CardKit Dev Code Signing',
   [switch]$Cleanup
 )
 $ErrorActionPreference = 'Stop'
 if ($Cleanup) {
-  Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq $Subject } | Remove-Item -ErrorAction SilentlyContinue
-  Get-ChildItem Cert:\CurrentUser\Root | Where-Object { $_.Subject -eq $Subject } | Remove-Item -ErrorAction SilentlyContinue
+  # Remove-Item on CurrentUser Root triggers a UI restriction; certutil removes by thumbprint non-interactively.
+  Get-ChildItem Cert:\CurrentUser\Root | Where-Object { $_.Subject -eq $Subject } | ForEach-Object { & certutil.exe -user -delstore Root $_.Thumbprint | Out-Null }
+  Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq $Subject } | Remove-Item -Force -ErrorAction SilentlyContinue
   exit 0
 }
 if (-not (Test-Path -LiteralPath $FilePath)) { throw "File not found: $FilePath" }

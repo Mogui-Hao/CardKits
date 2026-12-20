@@ -44,6 +44,7 @@ std::unique_ptr<StartedProvider> StartProvider(const StartProviderOptions&, std:
 - `StartProviderFromManifest(manifest, pipe_name, connect_token, error)`：`exe+args+CLI` → `StartProviderOptions`；`allowed_dirs` → RX、`writable_dirs` → M、`appcontainer_name` 必填、working_directory = exe 父目录。
 - `EnsureAppContainerSid(appcontainer_name, error)`：创建/派生 SID 字符串（调用方负责最终 `DeleteAppContainerProfile`；StartProvider 若发现已有 profile 会 derive 且不删除）。
 - `BuildPipeSddl(appcontainer_sid_string, error)`：`D:P(A;;GA;;;SY)(A;;GA;;;<当前用户SID>)(A;;GA;;;<AppContainerSID>)`，生成后用 `ConvertStringSecurityDescriptorToSecurityDescriptorW` 校验；供 `ProviderConfig.pipe_sddl` 使用。
+- **语义说明**：`StartProviderFromManifest` 保持签名不变，但内部调用 `StartProviderFromManifestChecked`（无 prompt）；因此**它不再只是裸启动**——完整性检查 Warn 时默认拒绝，Block 不启动；需要警告确认时请调用 `StartProviderFromManifestChecked` 并传 prompt。
 - 测试增加：SID 格式、SDDL 含 SID/SYSTEM 且可被 `ConvertStringSecurityDescriptorToSecurityDescriptorW` 解析、命令行含 args/`--pipe-name`/token、`StartProviderFromManifest` 真启动探针并 Job 清理；start-provider tests **25 checks, 0 failures**（manifest tests 63 checks，含 args 解析）。
 
 ## 6. 尚未完成 / 未接入

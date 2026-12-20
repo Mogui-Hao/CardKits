@@ -105,3 +105,9 @@ python -m pip install pybind11 pillow
 ```
 
 `.gitignore` 已覆盖 `.venv/`、`venv/`、`__pycache__/`、`*.pyc`、`*.pyo`、`*.egg-info/`、`.pytest_cache/`。请勿用系统 Python 全局装包，也不要提交虚拟环境。Python 构建/测试命令见 [docs/details/sdk/canvas-api.md](docs/details/sdk/canvas-api.md) §4。
+
+## AppContainer E2E 的前置条件（恢复测试时重要）
+
+- 需要先生成 Spike 2 的 `python-mini` 副本：`tools/spikes/appcontainer-python/build/python-mini/python.exe`（build artifact，gitignore，不入库；clean clone 先运行 `tools/spikes/appcontainer-python/run.ps1 -RebuildMini -PythonHome <python-home>`，或按 `docs/spikes/appcontainer-python.md` 复现）。
+- AppContainer E2E 必须通过 CTest 运行以继承 `PYTHONPATH=<build>/sdk-python;<repo>/sdk-python`（`ctest --test-dir build -C Release -R cardkit_appcontainer_e2e_test`）；直接运行 test exe 时缺少该环境会在 AppContainer 中报 `_native` 不可用。
+- 完整性检查的 `StartProviderFromManifest` 内部含检查：Warn 默认拒绝（需传 prompt 的 Checked 版本）；`python-mini/python.exe` 签名有效时 Allow。
