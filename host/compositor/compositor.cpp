@@ -17,11 +17,6 @@ namespace {
 
 constexpr wchar_t kWindowClassName[] = L"CardKitHostCompositorWindow";
 
-LRESULT CALLBACK CompositorWndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
-  if (message == WM_DESTROY) { PostQuitMessage(0); return 0; }
-  return DefWindowProcW(hwnd, message, wparam, lparam);
-}
-
 void SetError(std::wstring* error, const wchar_t* what, HRESULT hr = S_OK) {
   if (!error) return;
   wchar_t buffer[256];
@@ -40,6 +35,27 @@ void SetLastErrorText(std::wstring* error, const wchar_t* what) {
 }  // namespace
 
 struct Compositor::Impl {
+  std::function<void(int32_t, int32_t)> pointer_handler;
+
+  static LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+    Impl* self = nullptr;
+    if (message == WM_NCCREATE) {
+      auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
+      self = static_cast<Impl*>(create->lpCreateParams);
+      SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+    } else {
+      self = reinterpret_cast<Impl*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    }
+    if (self && message == WM_LBUTTONDOWN && self->pointer_handler) {
+      const int32_t x = static_cast<int16_t>(LOWORD(lparam));
+      const int32_t y = static_cast<int16_t>(HIWORD(lparam));
+      self->pointer_handler(x, y);
+      return 0;
+    }
+    if (message == WM_DESTROY) { PostQuitMessage(0); return 0; }
+    return DefWindowProcW(hwnd, message, wparam, lparam);
+  }
+
   HINSTANCE instance = nullptr;
   HWND hwnd = nullptr;
   uint32_t window_width = 0;
@@ -68,6 +84,10 @@ Compositor::~Compositor() { Shutdown(); }
 
 HWND Compositor::window() const { return impl_ ? impl_->hwnd : nullptr; }
 
+void Compositor::SetPointerDownHandler(std::function<void(int32_t, int32_t)> handler) {
+  if (impl_) impl_->pointer_handler = std::move(handler);
+}
+
 void Compositor::PumpMessages() {
   MSG message{};
   while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
@@ -91,7 +111,7 @@ bool Compositor::Initialize(HINSTANCE instance, const std::wstring& title, const
   WNDCLASSEXW wc{};
   wc.cbSize = sizeof(wc);
   wc.style = CS_HREDRAW | CS_VREDRAW;
-  wc.lpfnWndProc = CompositorWndProc;
+  wc.lpfnWndProc = &Impl::WndProc;
   wc.hInstance = instance;
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   wc.lpszClassName = kWindowClassName;
@@ -105,7 +125,7 @@ bool Compositor::Initialize(HINSTANCE instance, const std::wstring& title, const
       WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
       kWindowClassName, title.c_str(), WS_POPUP,
       bounds.x, bounds.y, static_cast<int>(bounds.width), static_cast<int>(bounds.height),
-      nullptr, nullptr, instance, nullptr);
+      nullptr, nullptr, instance, &s);
   if (!s.hwnd) { SetLastErrorText(error, L"CreateWindowExW failed"); Shutdown(); return false; }
   s.window_width = bounds.width;
   s.window_height = bounds.height;
