@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # CardKit Python 卡片教程
 
 面向**写卡片的人**：用 Python + Pillow 画界面，通过 CardKit Provider SDK 把帧交给 Host。C++ SDK 教程与完整 ProviderRuntime/Canvas 后端暂列 V1。

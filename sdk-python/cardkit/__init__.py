@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """CardKit Python SDK public API (MVP 0.1.0)."""
 from __future__ import annotations
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Clock sample provider (Python, Pillow Canvas) for CardKit MVP step 7."""
 from __future__ import annotations
 

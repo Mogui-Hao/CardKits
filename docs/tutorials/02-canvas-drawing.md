@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 02 — Canvas 绘制详解
 
 `Canvas` 是 Pillow 后端、设备像素坐标（左上角为原点，x 向右，y 向下）。所有修改方法都返回 `self`，可链式调用。

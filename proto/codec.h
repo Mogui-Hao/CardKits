@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // CardKit MVP control-message framing: 4-byte little-endian length prefix + protobuf Envelope.
 #pragma once
 

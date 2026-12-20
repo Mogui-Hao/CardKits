@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Spike 1: AppContainer + D3D11 shared texture (Host-created, NTHANDLE + KEYEDMUTEX) + DComp
 // Build (MinGW): g++ -std=c++20 -O1 -static -static-libgcc -static-libstdc++ -D_WIN32_WINNT=0x0A00 spike_d3d11.cpp -o build/spike_d3d11.exe -ld3d11 -ldxgi -ldcomp -ldwmapi -luserenv -ladvapi32 -luser32 -lgdi32 -lole32 -luuid
 // Mode: no args = Host; "--provider" = child provider, reads shared NT handle (hex) from stdin.

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 01 — 从零做第一张卡片
 
 目标：创建一个 `com.example.hello` 卡片，放入 `%LOCALAPPDATA%\CardKit\providers\`，运行 `host.exe` 看到一块 180×150 的彩色区域。

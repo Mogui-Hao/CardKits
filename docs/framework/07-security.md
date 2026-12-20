@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 07 · 安全：信任模型、沙箱、权限与启动前完整性
 
 > 层级：**框架层**。描述信任边界、AppContainer、窗口强制方案、启动前完整性检查与信任策略；ACL 自动化、签名/哈希算法细节、失败分层全表与警告 UI 字段见 `docs/details/host/permissions-appcontainer.md`、`docs/details/host/provider-integrity.md` 与 [docs/spikes/](../spikes/README.md)。

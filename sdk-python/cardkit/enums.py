@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """CardKit Python SDK public enum values (mirrors proto/cardkit.proto)."""
 from __future__ import annotations
 

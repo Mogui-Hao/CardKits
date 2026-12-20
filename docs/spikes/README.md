@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # docs/spikes · 技术验证记录
 
 MVP 前置 Spike（均已完成，2026-12-20；详见各自记录）：

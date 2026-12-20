@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 03 — Hit regions 与点击事件
 
 ## 声明命中区域

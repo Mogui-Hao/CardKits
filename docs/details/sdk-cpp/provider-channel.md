@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # C++ SDK 骨架（步骤 5）：ProviderChannel 与 Canvas
 
 > 这是 C++ SDK 的**最小骨架**，不是完整 API。完整 `Provider/Card/Context/Canvas`（D2D 后端）与 Python SDK 待后续。

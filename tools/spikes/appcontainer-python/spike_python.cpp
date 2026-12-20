@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Spike 2 launcher: run a minimal Python runtime inside an unpackaged AppContainer.
 // Build: g++ -std=c++20 -O1 -static -static-libgcc -static-libstdc++ -municode -D_WIN32_WINNT=0x0A00 spike_python.cpp -o build/spike_python.exe -luserenv -ladvapi32 -luser32 -lole32 -luuid
 #define WIN32_LEAN_AND_MEAN

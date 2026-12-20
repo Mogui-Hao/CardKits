@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Canvas API（跨后端统一接口，MVP/步骤 6）
 
 > 本文件先定义接口表面；Python SDK 的 Pillow 后端在步骤 6 实现它。C++ SDK 的 D2D 后端（V1）必须实现同一接口。**禁止在 Python 层直接用 Pillow 绕过 Canvas 接口**（否则会形成第二套 API）。

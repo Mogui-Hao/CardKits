@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Host IPC: per-Provider Named Pipe server with a single IOCP worker thread.
 #pragma once
 

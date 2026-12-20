@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 add_library(cardkit_manifest_store STATIC manifest_store.cpp)
 target_include_directories(cardkit_manifest_store PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(cardkit_manifest_store PUBLIC cxx_std_20)

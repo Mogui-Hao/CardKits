@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 04 — 定时更新、request_update、visible 与 latest-wins
 
 ## tick_seconds（本地定时）

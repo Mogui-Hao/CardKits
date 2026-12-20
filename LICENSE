@@ -1,0 +1,29 @@
+# CardKit Licensing
+
+Copyright (c) 2026 CardKit contributors
+
+CardKit is multi-licensed by component. Unless a file states otherwise, the license for a file is determined by its path:
+
+| Path | License | SPDX identifier | Full text |
+| --- | --- | --- | --- |
+| `host/` | Apache License 2.0 | `Apache-2.0` | [`host/LICENSE`](host/LICENSE); attribution in [`host/NOTICE`](host/NOTICE) |
+| `proto/` | MIT | `MIT` | [`proto/LICENSE`](proto/LICENSE) |
+| `sdk-cpp/` | MIT | `MIT` | [`sdk-cpp/LICENSE`](sdk-cpp/LICENSE) |
+| `sdk-python/` | MIT | `MIT` | [`sdk-python/LICENSE`](sdk-python/LICENSE) |
+| `samples/` | MIT | `MIT` | [`samples/LICENSE`](samples/LICENSE) |
+| `tools/` | MIT | `MIT` | [`tools/LICENSE`](tools/LICENSE) |
+| `docs/framework/04-ipc-protocol.md`, `docs/framework/05-frame-transport.md`, `docs/details/protocol/*.md` | CC0 1.0 Universal | `CC0-1.0` | [`docs/LICENSE-CC0-1.0`](docs/LICENSE-CC0-1.0) |
+| all other `docs/` Markdown | Creative Commons Attribution 4.0 International | `CC-BY-4.0` | [`docs/LICENSE`](docs/LICENSE) |
+| `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `.github/` | CC-BY-4.0 | `CC-BY-4.0` | [`docs/LICENSE`](docs/LICENSE) |
+| root build files (`CMakeLists.txt`) | MIT | `MIT` | [`proto/LICENSE`](proto/LICENSE) (MIT text) |
+
+Source files carry an SPDX identifier in a leading comment (C/C++ `//`, Python/shell/CMake `#`, Markdown `<!-- -->`). If a file-level SPDX identifier and this table disagree, the more specific file-level identifier controls. Third-party dependencies remain under their own licenses (e.g. Pillow, pybind11, protobuf).
+
+## Protocol specifications are public-domain
+The IPC protocol and frame-transport specification documents listed above are dedicated to the public domain under CC0-1.0 so that anyone may write compatible implementations, including independent hosts or providers. This is intentional for ecosystem adoption. The name CardKit and its logos remain trademarks of the CardKit project (see README); trademark rights are separate from copyright.
+
+## Why the host is Apache-2.0
+`host/` is the platform core. Apache-2.0 is permissive and business-friendly, with an explicit patent grant and patent-retaliation clause. It also allows others to fork the host and ship a closed-source competitor. That is the accepted default for CardKit: the desktop platform ecosystem depends on a permissive SDK and open protocol specifications rather than on copyleft. If a future policy decision explicitly prioritizes preventing closed-source competitors, the host could be relicensed to AGPL-3.0 (its network clause has limited practical effect for a local desktop platform, but the trade-off can be re-evaluated then).
+
+## Contributions
+By submitting a contribution you agree it is licensed under the same per-directory license as the path it modifies (see CONTRIBUTING.md).

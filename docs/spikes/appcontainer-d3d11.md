@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Spike 1：AppContainer + D3D11 共享纹理 + DComp
 
 - **日期**：2026-12-20

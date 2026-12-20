@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Weather sample provider (Python, Pillow Canvas), Event-driven refresh button."""
 from __future__ import annotations
 

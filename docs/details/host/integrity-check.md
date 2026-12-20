@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 启动前完整性检查（MVP 步骤 8 核心）
 
 > 实现：[host/integrity/integrity_check.h](../../../host/integrity/integrity_check.h)、[integrity_check.cpp](../../../host/integrity/integrity_check.cpp)；测试 [integrity_check_test.cpp](../../../host/integrity/tests/integrity_check_test.cpp)。对应 [provider-integrity.md](../host/provider-integrity.md)。

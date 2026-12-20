@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 add_library(cardkit_sdk_cpp STATIC provider_channel.cpp)
 target_include_directories(cardkit_sdk_cpp PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(cardkit_sdk_cpp PUBLIC cardkit_proto advapi32)

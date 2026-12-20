@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Spike 4: private desktop + Default desktop DACL deny DESKTOP_CREATEWINDOW + audit (EnumDesktopWindows)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX

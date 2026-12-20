@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # docs/details · 细节层
 
 一功能一文件。写算法、公式、字段、边界条件、伪代码；不写框架层的角色/数据流总览（那在 `docs/framework/`）。

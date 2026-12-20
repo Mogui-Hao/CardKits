@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Python Provider SDK：CLI 传参、pybind11 绑定、事件循环与示例（步骤 7）
 
 > 实现：`sdk-python/native/module.cpp`（pybind11）、`sdk-python/cardkit/provider.py`（ProviderRuntime）、`samples/clock-python/main.py`、`samples/weather-python/main.py`、`host/scheduler/tests/scheduler_python_e2e_test.cpp`。

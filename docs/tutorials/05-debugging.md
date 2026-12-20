@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 05 — 调试与常见错误
 
 ## 日志位置

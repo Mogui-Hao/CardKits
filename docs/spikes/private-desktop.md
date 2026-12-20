@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Spike 4：私有桌面 + Default 桌面 DACL + 审计
 
 - **日期**：2026-12-20（第二轮评审追加）

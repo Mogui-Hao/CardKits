@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 add_library(cardkit_host_layout STATIC grid_layout.cpp layout_snapshot.cpp)
 target_include_directories(cardkit_host_layout PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(cardkit_host_layout PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 UNICODE _UNICODE)

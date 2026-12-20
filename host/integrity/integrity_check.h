@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // MVP step 8: pre-launch provider integrity checks (PE, Authenticode, SHA-256, trust policy).
 #pragma once
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // MVP step 8 (first slice): Provider manifest discovery from %LOCALAPPDATA%\CardKit\providers\*.json.
 #pragma once
 

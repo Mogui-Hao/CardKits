@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Minimal C++ SDK skeleton (step 5): Provider-side Named Pipe channel.
 // Full Provider/Card/Context/Canvas API remains future work; this channel is what the e2e test uses.
 #pragma once

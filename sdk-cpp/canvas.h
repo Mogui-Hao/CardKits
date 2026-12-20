@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Minimal C++ SDK Canvas skeleton (step 5): CPU premultiplied BGRA pixel buffer.
 // A D2D-backed Canvas and the full Card/Context/Provider API are future work.
 #pragma once

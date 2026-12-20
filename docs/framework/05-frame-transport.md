@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+
 # 05 · 帧传输：模型与同步
 
 > 层级：**框架层**。描述帧槽模型、所有权/状态机、同步与背压语义、Resize/LRU 时的表面回收；字节布局、内存序、错误处理见 [docs/details/protocol/frame-transport.md](../details/protocol/frame-transport.md)。

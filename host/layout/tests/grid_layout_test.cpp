@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #include "grid_layout.h"
 #include <cstdio>
 using cardkit::host::layout::GridLayout;

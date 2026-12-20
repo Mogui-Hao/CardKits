@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Rebuild and run Spike 2 (AppContainer + minimal Python 3.13 runtime + Pillow).
 # -RebuildMini recopies python-mini (~213MB, one-off) from the directory given by -PythonHome or $env:CARDKIT_SPIKE_PYTHON_HOME.
 # Compiler: set $env:MINGW_GXX or pass -Compiler; falls back to `g++` on PATH.

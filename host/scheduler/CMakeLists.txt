@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 add_library(cardkit_host_scheduler STATIC scheduler.cpp)
 target_include_directories(cardkit_host_scheduler PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(cardkit_host_scheduler PUBLIC cardkit_host_ipc cardkit_host_compositor cardkit_frame_transport)

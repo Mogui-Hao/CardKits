@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // MVP step 8: StartProvider in an AppContainer with a KILL_ON_JOB_CLOSE Job Object and per-SID directory ACLs.
 #pragma once
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Spike 3: DCompositionCreateSurfaceHandle + DuplicateHandle + CreateSurfaceFromHandle (zero-copy shared composition surface)
 // Host creates a composition surface handle, duplicates it into an AppContainer Provider.
 // Provider (no window) wraps it with its own DComp device (created with its DXGI device), BeginDraw -> render -> EndDraw.
