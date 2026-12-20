@@ -139,5 +139,5 @@
 
 - **背景**：Spike 1/2 证明 AppContainer + D3D11 共享纹理 + Python + Pillow 可行；若 MVP 先用普通进程、V1 再迁 AppContainer，SDK 启动接口、manifest、Python 分发、诊断工具都会分散改动，且“Provider 能访问系统 Python”会在 MVP 代码中扎根。
 - **决策**：**MVP 起所有 Provider 进 AppContainer**（宽松 `allowed_dirs`/`writable_dirs` 配置），与 V1 同一启动代码路径（SDK `StartProvider(manifest)`：profile 创建 + ACL 自动化 + `CreateProcess` + Job Object）。MVP manifest 的 `allowed_dirs` 可列开发目录 + 系统 Python 目录（`D:\Python\Python313`）；`writable_dirs` 列状态目录；V1 收紧到 `python-mini` + Provider 私有资产。新增 manifest 字段：`allowed_dirs`、`writable_dirs`、`trust_policy`、`trusted_hashes`、`require_signature`、`require_hash_match`。
-- **配套**：MVP 同时上线启动前完整性检查（ADR-020，`dev` 策略 + 自签名证书 + 工程化警告 UI）；窗口强制（私有桌面等）不在 MVP，仍为架构契约，V1 由 Spike 4 验证后启用；Spike 3（DComp 零拷贝）已失败 → V1 走拷贝；Spike 4（私有桌面）已通过 → V1 私有桌面主防线，Default DACL 纵深防御（未实际触发），WinEventHook 审计待实现。
+- **配套**：MVP 同时上线启动前完整性检查（ADR-020，`dev` 策略 + 自签名证书 + 工程化警告 UI）；窗口强制（私有桌面等）不在 MVP，仍为架构契约，V1 由 Spike 4 验证通过后启用（私有桌面；WinEventHook 待实现）；Spike 3（DComp 零拷贝）已失败 → V1 走拷贝；Spike 4（私有桌面）已通过 → V1 私有桌面主防线，Default DACL 纵深防御（未实际触发），WinEventHook 审计待实现。
 - **后果**：取代 ADR-004 的“MVP 普通进程”部分；更新 00/02/03/07、manifest 格式与 [permissions-appcontainer.md](../details/host/permissions-appcontainer.md)；`.venv`/venv 之外 Python 目录都通过 ACL 显式授权，不能再假设 Provider 可直接访问全局 Python。
