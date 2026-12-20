@@ -24,6 +24,7 @@
 ## 3. 通用类型与枚举（默认值均为 `*_UNKNOWN = 0`）
 
 - `Rect {int32 x=1; int32 y=2; int32 w=3; int32 h=4;}`：`dirty_rects` 与 `HitRegion.rect` 用**卡片本地物理像素**（不是 DIP）。
+- `Event.local_x` / `local_y`（以及 `HitRegion.rect`、`dirty_rects`）：**都是卡片本地物理像素**（不是 DIP），原点在卡片左上；Host 负责屏幕/DIP 到本地物理像素的换算。
 - `SizeClass {uint32 w=1; uint32 h=2;}`：网格档位（如 2×2）；`PixelSize {uint32 w=1; uint32 h=2;}`：物理像素。
 - `Theme {bool dark=1; uint32 accent_argb=2; bool high_contrast=3;}`。
 - `VersionRange {uint32 min_version=1; uint32 max_version=2;}`。
@@ -33,6 +34,22 @@
 - `EventType { EVENT_TYPE_UNKNOWN=0; EVENT_TYPE_TAP=1; EVENT_TYPE_PRESS=2; EVENT_TYPE_RELEASE=3; EVENT_TYPE_HOVER_ENTER=4; EVENT_TYPE_HOVER_LEAVE=5; EVENT_TYPE_HOVER_MOVE=6; }`。
 - `LogLevel { LOG_LEVEL_UNKNOWN=0; LOG_LEVEL_DEBUG=1; LOG_LEVEL_INFO=2; LOG_LEVEL_WARN=3; LOG_LEVEL_ERROR=4; }`。
 - `HitRegion {uint32 id=1; Rect rect=2; HitKind kind=3; bool pass_through=4; Cursor cursor=5;}`。
+
+### 3.1 `Ack.code` 错误码（MVP）
+
+`Ack { seq, code, message }` 中 `code` 的语义（`message` 可选、人类可读、供日志；程序判断以 `code` 为准）：
+
+| code | 名称 | 含义 |
+| --- | --- | --- |
+| `0` | Ok | 成功 |
+| `1` | Unknown | 未分类错误 |
+| `2` | InvalidArgument | 参数/字段非法（如 `Rect` 负宽高、非法路径、未知枚举） |
+| `3` | PermissionDenied | 权限/策略拒绝（Action 未授权、KV 越权等） |
+| `4` | NotFound | 目标不存在（未知 instance_id、未知 card_type、未知资源） |
+| `5` | Busy / RateLimited | 暂时不可用或触发限流，可稍后重试 |
+| `100+` | Provider-specific | 保留给 Provider 自定义错误，`message` 说明；Host 仅透传/记录 |
+
+`Ack` 不承载通用控制消息之外的帧确认；帧确认用 `FrameAck`。
 
 ## 4. 消息表
 
@@ -89,13 +106,28 @@ surface_released=20 frame_update=21 frame_ack=22 action_request=23 heartbeat=24 
 - 未知字段：解析时忽略（Protobuf 默认保留未知字段），不导致失败。
 - 单元测试至少覆盖：每个顶层消息（含每个 ActionRequest 分支 / 每个 Envelope body 分支）一次序列化↔反序列化往返；未设置默认值与 `has_*` / oneof case；未知字段忽略；oneof 分支全覆盖；长度前缀边界（0 拒绝、恰好 1 MiB 接受、>1 MiB 拒绝）以及不完整帧返回 Incomplete。
 
-## 8. C++ 编解码（`proto/codec.h`）
+## 8. C++ 编解码（以 `proto/codec.h` 为准）
 
-- `cardkit::proto::EncodeFramed(const Envelope&, std::vector<uint8_t>* out, FrameError* err)`：序列化并写 4 字节小端长度；空负载/超限拒绝。
-- `cardkit::proto::TryDecodeFramed(std::span<const uint8_t>, Envelope* out, size_t* consumed, FrameError* err)`：检查长度、边界与解析；`kIncomplete` 表示还需更多字节；拒绝 0 与 >1 MiB；`consumed` 为完整帧字节数。
-- `kMaxControlMessageBytes = 1024 * 1024`。
-- 长度前缀工具 `AppendLengthPrefix / ParseLengthPrefix` 暴露给测试与上层 IOCP 缓冲区使用。
+```cpp
+namespace cardkit::proto {
+using cardkit::v1::Envelope;
+inline constexpr uint32_t kMaxControlMessageBytes = 1024u * 1024u;
+enum class FrameError : uint32_t { kOk, kInvalidLength, kTooLarge, kIncomplete, kParseError, kSerializeError };
+const char* FrameErrorName(FrameError error) noexcept;
+FrameError ValidatePayloadLength(uint32_t length) noexcept;
+void AppendLengthPrefix(uint32_t length, std::vector<uint8_t>& out);
+bool ParseLengthPrefix(std::span<const uint8_t> bytes, uint32_t& length) noexcept;
+FrameError EncodeFramed(const Envelope& message, std::vector<uint8_t>& out);
+FrameError TryDecodeFramed(std::span<const uint8_t> bytes, Envelope& out, size_t* consumed = nullptr);
+}
+```
+
+- `EncodeFramed`：序列化并写 4 字节小端长度前缀 + payload；成功时替换 `out`，失败时 `out` 不变。空 `Envelope`（序列化为 0 字节）→ `kSerializeError`；payload 长度为 0 → `kInvalidLength`；>1 MiB → `kTooLarge`。
+- `TryDecodeFramed`：成功返回 `kOk` 并填充 `out`；`kIncomplete` 表示还需更多字节（前缀不足 4 或 payload 不足）；拒绝 0（`kInvalidLength`）与 >1 MiB（`kTooLarge`）；payload 无法解析 → `kParseError`；`consumed`（非空时）为 `4 + payload_length`，允许调用者缓冲区含多帧/尾随字节。
+- `ValidatePayloadLength`：`0 → kInvalidLength`、`1..1048576 → kOk`、`>1048576 → kTooLarge`。
+- `AppendLengthPrefix` / `ParseLengthPrefix`：4 字节小端 `uint32` 工具；`ParseLengthPrefix` 在前缀不足 4 字节时返回 `false`。
 - **不**在此层做方向/状态机校验（属于 IPC/Scheduler）；只做消息编解码与帧格式边界。
+
 
 ## 9. 构建与测试（MSVC + Windows SDK）
 
