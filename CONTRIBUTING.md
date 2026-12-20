@@ -19,6 +19,10 @@
 
 - **Python 公开 API 同步规则（C 级流程）**：修改 Python 公开 API（签名/参数/枚举值）时必须同步更新 `docs/api/`；只改实现细节（私有 `_native`、内部 helper）不属于公开 API。
 
+## 编码与换行规范
+
+源文件统一 **UTF-8 无 BOM**；使用仓库根的 [`.editorconfig`](.editorconfig) 与 [`.gitattributes`](.gitattributes) 规范缩进、换行（一般文本 LF，`*.ps1`/`*.bat` CRLF）、尾部换行和空白；编辑器请开启 EditorConfig 支持。
+
 ## B. 目录结构与文件职责
 
 ```text
