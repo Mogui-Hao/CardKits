@@ -126,3 +126,13 @@ flowchart TB
 | Provider 收到旧 generation 的 FrameAck | 忽略。 |
 | Host 观察到所有 slot 长期非 FREE | 记告警；不阻塞合成（继续用旧帧）；重发通知或等待。 |
 | 映射/句柄打开失败 | Provider 上报错误（LOG），Host 标记该实例表面失败并回退占位。 |
+
+## 8. 实现状态（分支 `feat/frame-transport`，2026-12-20）
+
+- 实现文件：[host/frame-transport/frame_transport.h](../../../host/frame-transport/frame_transport.h)、[frame_transport.cpp](../../../host/frame-transport/frame_transport.cpp)；CMake target `cardkit_frame_transport`；测试 [frame_transport_test.cpp](../../../host/frame-transport/tests/frame_transport_test.cpp)。
+- 布局：`SlotHeader` 512 字节（`static_assert(sizeof(SlotHeader)==512)`、`offsetof(generation)==296`、`std::atomic<uint32_t>::is_always_lock_free`）；`SlotByteSize(w,h)=align_256(512+4wh)`；Host 用 `CreateFileMappingW(INVALID_HANDLE_VALUE, PAGE_READWRITE, unnamed)` 创建 2-slot 映射并初始化 `magic/header_version/generation(>=1)/width/height/state=FREE`。
+- **Host 侧 API**：`HostFrameTransport::Create(width,height,generation)`、`DuplicateTo(target_process, &handle)`（`DuplicateHandle`，Provider 侧句柄值）、`AcquireLatest()`（扫描 READY 取最大 seq → CAS `READY→CONSUMING`；其他 READY → `SUPERSEDED→FREE`，无 Ack）、`Release(slot,seq)`（校验 CONSUMING + seq → `FREE`）；`Close` 释放 view/handle。
+- **Provider 侧 API**：`ProviderFrameTransport::Open(mapping_handle)`（取得重复句柄所有权，映射后关闭句柄；校验两 slot 的 header/尺寸）；`Commit(seq,bgra,row_pitch,dirty_rects,count)`：取 FREE（CAS→WRITING）→写 header/像素→`READY(release)`；两 slot 都非 FREE 时只保留最新 pending（拷贝），返回 `kPending`；`FlushPending()` 在 FrameAck/周期检查后把 pending 写入刚 FREE 的 slot；`has_pending()`、`last_published_seq()`。
+- **实现约定**：`dirty_rects_count==0` 或 >16 或裁剪后为空 → 整帧；逐项裁剪到卡片尺寸并丢弃负数/空/越界项；`AcquireLatest` 的最大 seq 基于 header `seq`，不信任 `FrameUpdate`；Host 只在 `Release` 后由上层发 `FrameAck`，本库不生成 IPC 消息。
+- **测试结果**：`cardkit_frame_transport_tests` **84 checks, 0 failures**；`ctest` **4/4 passed**（2026-12-20，MSVC 19.51 / Windows SDK 10.0.28000.0）。覆盖：两 slot 直接发布 + 消费/释放；latest-wins 跳过旧 READY 并归 FREE；双 slot 占满后 latest pending；FlushPending；dirty rect 裁剪/非法项/超 16 回退整帧；空 dirty_rects 整帧；重复 `Release`/错误 seq 拒绝；generation/宽高；`SlotByteSize` 边界。
+- **本步未接**：IPC 的 `SurfaceAllocated/SurfaceReleased/FrameUpdate/FrameAck` 消息编排与 Scheduler（步骤 5）；Resize/LRU/generation 重建；V1 keyed-mutex 共享纹理；多生产者/多消费者；`AcquireLatest` 目前是轮询 API（不依赖通知）。
