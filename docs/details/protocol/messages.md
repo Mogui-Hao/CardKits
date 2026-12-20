@@ -155,3 +155,4 @@ ctest --test-dir build -C Release --output-on-failure
 - **B9 `Rect.w` / `Rect.h` 非负**：proto 用 `int32`（与 `x`/`y` 一致），**语义上 `w`/`h` 必须 ≥ 0**；Host 在消费 `dirty_rects` / `HitRegion.rect` 时校验并拒绝负值（非法帧可丢弃并记日志）。
 - **B10 `dirty_rects` 空数组语义**：`dirty_rects` 为空 = **整卡重绘**（不是“没有变化”）。没有变化就不发 `FrameUpdate`；V1 的脏矩形优化依赖此语义。
 
+- **D2（Heartbeat.seq 当前实现）**：`ProviderRuntime` 当前发送的 `Heartbeat.seq` 是 **elapsed 毫秒数**（`int((now-start)*1000)`，单调时间戳），不是严格 0,1,2… 周期序号；接收方只检查单调性/收到时刻。V1 改为独立递增计数器。

@@ -19,6 +19,7 @@ struct HostScheduler::Instance {
   bool connected = false;
   std::atomic<int> ack_count{0};
   std::atomic<int> frame_update_count{0};
+  std::vector<cardkit::v1::HitRegion> hits;
 };
 
 HostScheduler::HostScheduler(ipc::PipeServer& server, compositor::Compositor& compositor, SchedulerConfig config)
@@ -91,7 +92,15 @@ void HostScheduler::OnMessage(Connection&, const Envelope& envelope, MessageAck*
   if (!instance_) return;
   switch (envelope.body_case()) {
     case Envelope::kAck: ++instance_->ack_count; break;
-    case Envelope::kFrameUpdate: ++instance_->frame_update_count; break;
+    case Envelope::kFrameUpdate: {
+      ++instance_->frame_update_count;
+      const auto& update = envelope.frame_update();
+      if (update.instance_id() == config_.instance_id) {
+        instance_->hits.clear();
+        for (const auto& hit : update.hits()) instance_->hits.push_back(hit);
+      }
+      break;
+    }
     case Envelope::kActionRequest:
       // MVP Scheduler does not execute actions yet: never report unhandled actions as OK.
       if (ack) { ack->code = 1; ack->message = "action not handled by MVP scheduler"; }
@@ -133,6 +142,35 @@ int HostScheduler::PollOnce() {
     connection->Send(ack);
   }
   return presented ? 1 : 0;
+}
+
+bool HostScheduler::InjectTapAtWindow(int32_t window_x, int32_t window_y) {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!instance_ || !instance_->connected) return false;
+  Connection* connection = instance_->connection;
+  if (!connection || connection->IsClosing()) return false;
+  const int32_t local_x = window_x - config_.offset_x;
+  const int32_t local_y = window_y - config_.offset_y;
+  const cardkit::v1::HitRegion* chosen = nullptr;
+  for (auto it = instance_->hits.rbegin(); it != instance_->hits.rend(); ++it) {
+    if (it->pass_through()) continue;
+    const auto& r = it->rect();
+    if (local_x >= r.x() && local_x < r.x() + r.w() && local_y >= r.y() && local_y < r.y() + r.h()) {
+      chosen = &*it;
+      break;
+    }
+  }
+  if (!chosen) return false;
+  Envelope event;
+  event.set_seq(connection->AllocateSeq());
+  event.set_protocol_version(cardkit::host::ipc::kSupportedProtocolVersion);
+  auto* tap = event.mutable_event();
+  tap->set_instance_id(config_.instance_id);
+  tap->set_type(cardkit::v1::EVENT_TYPE_TAP);
+  tap->set_hit_id(chosen->id());
+  tap->set_local_x(local_x);
+  tap->set_local_y(local_y);
+  return connection->Send(event);
 }
 
 int HostScheduler::ack_count() const { std::lock_guard<std::mutex> lock(mutex_); return instance_ ? instance_->ack_count.load() : 0; }
