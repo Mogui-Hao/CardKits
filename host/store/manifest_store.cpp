@@ -174,7 +174,11 @@ bool LoadManifest(const std::filesystem::path& file, Manifest& out, std::wstring
   std::ifstream stream(file, std::ios::binary);
   if (!stream) { if (error) *error = L"cannot open manifest file"; return false; }
   std::ostringstream buffer; buffer << stream.rdbuf();
-  const std::string text = buffer.str();
+  std::string text = buffer.str();
+  // Windows editors often save UTF-8 with BOM; skip it before JSON parsing.
+  if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF && static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF) {
+    text.erase(0, 3);
+  }
   Json root; std::string parse_error; Parser parser(text);
   if (!parser.Parse(root, parse_error)) { if (error) *error = L"invalid JSON: " + Widen(parse_error); return false; }
   if (root.type != Json::Type::Object) { if (error) *error = L"manifest root must be an object"; return false; }
@@ -187,9 +191,9 @@ bool LoadManifest(const std::filesystem::path& file, Manifest& out, std::wstring
   if (!GetString(root, "exe", exe_utf8, true, error, field_error)) return fail("exe");
   if (exe_utf8.empty()) { if (error) *error = L"manifest exe must not be empty"; return false; }
   manifest.exe = Widen(exe_utf8);
-  GetString(root, "appcontainer_name", manifest.appcontainer_name, false, error, field_error);
-  GetString(root, "display_name", manifest.display_name, false, error, field_error);
-  GetString(root, "version", manifest.version, false, error, field_error);
+  if (!GetString(root, "appcontainer_name", manifest.appcontainer_name, false, error, field_error)) return fail("appcontainer_name");
+  if (!GetString(root, "display_name", manifest.display_name, false, error, field_error)) return fail("display_name");
+  if (!GetString(root, "version", manifest.version, false, error, field_error)) return fail("version");
   if (!GetString(root, "trust_policy", manifest.trust_policy, false, error, field_error)) return fail("trust_policy");
   if (manifest.trust_policy == "dev") { if (error) *error = L"manifest must not declare trust_policy=dev (dev is local user-only)"; return false; }
   if (manifest.trust_policy != "warn" && manifest.trust_policy != "strict") { if (error) *error = L"trust_policy must be warn or strict (or omitted)"; return false; }
@@ -244,8 +248,20 @@ std::vector<Manifest> ManifestStore::Scan(std::vector<std::wstring>* warnings) c
     }
     result.push_back(std::move(manifest));
   }
-  std::sort(result.begin(), result.end(), [](const Manifest& a, const Manifest& b) { return a.card_type < b.card_type; });
-  return result;
+  std::sort(result.begin(), result.end(), [](const Manifest& a, const Manifest& b) {
+    if (a.card_type != b.card_type) return a.card_type < b.card_type;
+    return a.source_file.filename().wstring() < b.source_file.filename().wstring();
+  });
+  std::vector<Manifest> unique;
+  unique.reserve(result.size());
+  for (auto& manifest : result) {
+    if (!unique.empty() && unique.back().card_type == manifest.card_type) {
+      if (warnings) warnings->push_back(manifest.source_file.wstring() + L": duplicate card_type '" + Widen(manifest.card_type) + L"' ignored (kept " + unique.back().source_file.filename().wstring() + L")");
+      continue;
+    }
+    unique.push_back(std::move(manifest));
+  }
+  return unique;
 }
 
 }  // namespace cardkit::host::store
