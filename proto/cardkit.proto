@@ -1,0 +1,275 @@
+// CardKit MVP wire protocol (protocol version 1).
+// Field-level definitions are documented in docs/details/protocol/messages.md.
+// Control messages: 4-byte little-endian length prefix + serialized Envelope.
+// Frame bitmaps are NOT serialized here: shared memory slots are referenced by slot_index/seq.
+syntax = "proto3";
+
+package cardkit.v1;
+
+option cc_enable_arenas = true;
+
+// ---------- common types ----------
+
+message Rect {
+  int32 x = 1;
+  int32 y = 2;
+  int32 w = 3;
+  int32 h = 4;
+  reserved 100 to 199;
+}
+
+message SizeClass {
+  uint32 w = 1;
+  uint32 h = 2;
+  reserved 100 to 199;
+}
+
+message PixelSize {
+  uint32 w = 1;
+  uint32 h = 2;
+  reserved 100 to 199;
+}
+
+message Theme {
+  bool dark = 1;
+  uint32 accent_argb = 2;
+  bool high_contrast = 3;
+  reserved 100 to 199;
+}
+
+message VersionRange {
+  uint32 min_version = 1;
+  uint32 max_version = 2;
+  reserved 100 to 199;
+}
+
+enum HitKind {
+  HIT_KIND_UNKNOWN = 0;
+  HIT_KIND_TAP = 1;
+  HIT_KIND_PRESS = 2;
+  HIT_KIND_DRAG = 3;
+  HIT_KIND_HOVER = 4;
+}
+
+enum Cursor {
+  CURSOR_UNKNOWN = 0;
+  CURSOR_DEFAULT = 1;
+  CURSOR_HAND = 2;
+  CURSOR_TEXT = 3;
+  CURSOR_WAIT = 4;
+  CURSOR_CROSS = 5;
+  CURSOR_PROHIBIT = 6;
+  CURSOR_RESIZE_NS = 7;
+  CURSOR_RESIZE_EW = 8;
+}
+
+message HitRegion {
+  uint32 id = 1;
+  Rect rect = 2;
+  HitKind kind = 3;
+  bool pass_through = 4;
+  Cursor cursor = 5;
+  reserved 100 to 199;
+}
+
+enum UpdateReason {
+  UPDATE_REASON_UNKNOWN = 0;
+  UPDATE_REASON_TICK = 1;
+  UPDATE_REASON_USER = 2;
+  UPDATE_REASON_VISIBLE = 3;
+}
+
+enum EventType {
+  EVENT_TYPE_UNKNOWN = 0;
+  EVENT_TYPE_TAP = 1;
+  EVENT_TYPE_PRESS = 2;
+  EVENT_TYPE_RELEASE = 3;
+  EVENT_TYPE_HOVER_ENTER = 4;
+  EVENT_TYPE_HOVER_LEAVE = 5;
+  EVENT_TYPE_HOVER_MOVE = 6;
+}
+
+enum LogLevel {
+  LOG_LEVEL_UNKNOWN = 0;
+  LOG_LEVEL_DEBUG = 1;
+  LOG_LEVEL_INFO = 2;
+  LOG_LEVEL_WARN = 3;
+  LOG_LEVEL_ERROR = 4;
+}
+
+// ---------- handshake ----------
+
+message Hello {
+  repeated uint32 proto_versions = 1;
+  uint32 pid = 2;
+  uint32 integrity_level = 3;
+  repeated string card_types = 4;
+  repeated string capabilities = 5;
+  string connect_token = 6;
+  reserved 100 to 199;
+}
+
+message Welcome {
+  uint32 selected = 1;
+  VersionRange supported_range = 2;
+  string session_id = 3;
+  string host_version = 4;
+  Theme theme = 5;
+  uint32 dpi = 6;
+  reserved 100 to 199;
+}
+
+// ---------- Host -> Provider control ----------
+
+message CreateInstance {
+  uint64 instance_id = 1;
+  string card_type = 2;
+  SizeClass size_class = 3;
+  Theme theme = 4;
+  string init_kv_json = 5;
+  reserved 100 to 199;
+}
+
+message DestroyInstance {
+  uint64 instance_id = 1;
+  reserved 100 to 199;
+}
+
+message RequestUpdate {
+  uint64 instance_id = 1;
+  UpdateReason reason = 2;
+  reserved 100 to 199;
+}
+
+message Resize {
+  uint64 instance_id = 1;
+  SizeClass size_class = 2;
+  PixelSize pixel_size = 3;
+  uint32 dpi = 4;
+  reserved 100 to 199;
+}
+
+message Visible {
+  uint64 instance_id = 1;
+  bool visible = 2;
+  float obscured_ratio = 3;
+  reserved 100 to 199;
+}
+
+message Event {
+  uint64 instance_id = 1;
+  EventType type = 2;
+  uint32 hit_id = 3;
+  int32 local_x = 4;
+  int32 local_y = 5;
+  uint32 modifiers = 6;
+  reserved 100 to 199;
+}
+
+message StateChanged {
+  uint64 instance_id = 1;
+  string kv_json = 2;
+  reserved 100 to 199;
+}
+
+message SurfaceAllocated {
+  uint64 instance_id = 1;
+  uint64 generation = 2;
+  uint64 handle = 3;
+  uint32 slot_count = 4;
+  uint64 slot_stride = 5;
+  uint32 header_size = 6;
+  uint32 width = 7;
+  uint32 height = 8;
+  reserved 100 to 199;
+}
+
+message SurfaceReleased {
+  uint64 instance_id = 1;
+  uint64 generation = 2;
+  reserved 100 to 199;
+}
+
+message FrameAck {
+  uint64 instance_id = 1;
+  uint64 seq = 2;
+  reserved 100 to 199;
+}
+
+// ---------- Provider -> Host ----------
+
+message FrameUpdate {
+  uint64 instance_id = 1;
+  uint64 seq = 2;
+  uint32 slot_index = 3;
+  repeated Rect dirty_rects = 4;
+  repeated HitRegion hits = 5;
+  uint64 generation = 6;
+  reserved 100 to 199;
+}
+
+message OpenAppAction { string target = 1; reserved 100 to 199; }
+message SetKvAction { string key = 1; string value_json = 2; reserved 100 to 199; }
+message RequestResizeAction { SizeClass size_class = 1; reserved 100 to 199; }
+message MenuItem { string id = 1; string label = 2; bool enabled = 3; reserved 100 to 199; }
+message OpenMenuAction {
+  repeated MenuItem items = 1;
+  int32 preferred_x = 2;
+  int32 preferred_y = 3;
+  reserved 100 to 199;
+}
+message CloseMenuAction { reserved 1 to 15; reserved 100 to 199; }
+message LogAction { LogLevel level = 1; string message = 2; reserved 100 to 199; }
+
+message ActionRequest {
+  uint64 instance_id = 1;
+  uint64 request_id = 2;
+  oneof action {
+    OpenAppAction open_app = 3;
+    SetKvAction set_kv = 4;
+    RequestResizeAction request_resize = 5;
+    OpenMenuAction open_menu = 6;
+    CloseMenuAction close_menu = 7;
+    LogAction log = 8;
+  }
+  reserved 100 to 199;
+}
+
+message Heartbeat {
+  uint64 seq = 1;
+  uint64 sent_time_unix_ms = 2;
+  reserved 100 to 199;
+}
+
+message Ack {
+  uint64 seq = 1;
+  int32 code = 2;
+  string message = 3;
+  reserved 100 to 199;
+}
+
+// ---------- framed control envelope ----------
+
+message Envelope {
+  uint64 seq = 1;
+  uint32 protocol_version = 2;
+  oneof body {
+    Hello hello = 10;
+    Welcome welcome = 11;
+    CreateInstance create_instance = 12;
+    DestroyInstance destroy_instance = 13;
+    RequestUpdate request_update = 14;
+    Resize resize = 15;
+    Visible visible = 16;
+    Event event = 17;
+    StateChanged state_changed = 18;
+    SurfaceAllocated surface_allocated = 19;
+    SurfaceReleased surface_released = 20;
+    FrameUpdate frame_update = 21;
+    FrameAck frame_ack = 22;
+    ActionRequest action_request = 23;
+    Heartbeat heartbeat = 24;
+    Ack ack = 25;
+  }
+  reserved 100 to 199;
+}
