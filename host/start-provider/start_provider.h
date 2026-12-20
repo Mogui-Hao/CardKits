@@ -17,6 +17,7 @@ struct StartProviderOptions {
   std::wstring working_directory;          // optional
   std::vector<std::wstring> allowed_read_execute_dirs;  // granted RX recursively to the AppContainer SID
   std::vector<std::wstring> writable_dirs;                // granted M recursively
+  std::wstring log_path;                                  // optional: redirect stdout/stderr of the Provider to this file
 };
 
 class StartedProvider {

@@ -52,3 +52,12 @@ std::unique_ptr<StartedProvider> StartProvider(const StartProviderOptions&, std:
 - `capabilities` 仍为空（`CapabilityCount=0`）、无 stdout/stderr 重定向、无崩溃重启/退出码上报。
 - 尚未实现启动前完整性检查/警告 UI；StartProvider 当前不校验 exe 签名/哈希。
 - 未做网格布局与步骤 8 最终端到端（manifest 扫描 → StartProvider Clock+Weather → 网格 → 两卡同屏截图）。
+
+## 7. 最终 AppContainer E2E（2026-12-20）
+
+- 测试：`host/scheduler/tests/scheduler_python_appcontainer_e2e_test.cpp`（CTest `cardkit_appcontainer_e2e_test`）：**20 checks，0 failures**。
+- 流程：临时 manifest 目录写入 Clock + Weather 两个 manifest（`exe`=python-mini python.exe，`args`=[样例脚本]，`allowed_dirs`=[python-mini、sdk-python、build/sdk-python、样例目录]，`writable_dirs`=[临时 writable]）→ `ManifestStore::Scan` 发现 2 个 → 每个 `EnsureAppContainerSid` + `BuildPipeSddl` → `StartProviderFromManifest` 启动真实 Python 子进程 → `PipeServer`（`pipe_sddl` + `require_appcontainer` + `expected_appcontainer_sid`）→ `HostScheduler` → `GridLayout` 默认位置（(20,20)/(220,20)）→ 两个 Python Provider 在 **AppContainer** 中连接并提交帧 → 截图验证 Clock 背景 RGB=(24,28,36)、Weather 背景 RGB=(20,40,70)。
+- 实跑结果：**2.87s**，通过；需要 CTest 设置 `PYTHONPATH=<build>/sdk-python;<repo>/sdk-python`（AppContainer Python 继承环境）；直接运行 exe 没有该环境会报 `_native` 缺失。
+- 环境依赖：使用 `tools/spikes/appcontainer-python/build/python-mini/python.exe`（Spike 2 生成、用户拥有的 python-mini 副本；仓库不跟踪该 build artifact）；系统全局 Python 安装目录不可写 ACL，无法授予 AppContainer SID。E2E 依赖该本地 python-mini，clean clone 需先构建 Spike 2 的 python-mini（或改造成复制运行时）。
+- 测试中通过 `CARDKIT_PROVIDER_LOG_DIR` 环境变量把 Provider stdout/stderr 重定向到目录内 `<appcontainer_name>.log`（StartProviderOptions.log_path 新增可选字段）；AppContainer 下 `_native` 需要 PYTHONPATH 继承。
+- E2E 结束后停止 PipeServer、释放 StartedProvider（Job 杀 Python）、删除 Ensure 创建的 AppContainer profile、注销 ACL、清理临时目录。

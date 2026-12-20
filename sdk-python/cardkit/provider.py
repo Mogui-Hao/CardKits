@@ -8,8 +8,9 @@ from .canvas import Canvas
 
 try:
     import _native
-except ImportError:  # pragma: no cover
+except ImportError as exc:  # pragma: no cover
     _native = None
+    _native_import_error = exc
 
 # Values of SlotState/EventType as defined by proto/frame-transport (integers cross the binding).
 SLOT_READY = 2
@@ -28,7 +29,7 @@ class ProviderRuntime:
                  on_event: Optional[Callable[[dict], bool]] = None,
                  hits: Optional[Callable[[], Sequence[dict]]] = None):
         if _native is None:
-            raise RuntimeError('cardkit._native is not built (need pybind11 + cardkit_python_native)')
+            raise RuntimeError(f'cardkit._native is not built (need pybind11 + cardkit_python_native): {globals().get("_native_import_error")!r}')
         self.pipe_name = pipe_name
         self.connect_token = connect_token
         self.card_types = list(card_types)

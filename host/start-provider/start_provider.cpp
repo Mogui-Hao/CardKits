@@ -22,7 +22,7 @@ bool GrantDirectory(const std::wstring& path, PSID sid, DWORD access_mask, std::
   PSECURITY_DESCRIPTOR sd = nullptr;
   PACL old_dacl = nullptr;
   DWORD err = GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &old_dacl, nullptr, &sd);
-  if (err != ERROR_SUCCESS) { if (error) *error = ErrorText(L"GetNamedSecurityInfoW failed", err); return false; }
+  if (err != ERROR_SUCCESS) { if (error) *error = ErrorText(L"GetNamedSecurityInfoW failed", err) + L" path=" + path; return false; }
   EXPLICIT_ACCESSW ea{};
   ea.grfAccessPermissions = access_mask;
   ea.grfAccessMode = GRANT_ACCESS;
@@ -37,7 +37,7 @@ bool GrantDirectory(const std::wstring& path, PSID sid, DWORD access_mask, std::
   }
   if (new_dacl) LocalFree(new_dacl);
   if (sd) LocalFree(sd);
-  if (err != ERROR_SUCCESS) { if (error) *error = ErrorText(L"SetNamedSecurityInfoW(grant) failed", err); return false; }
+  if (err != ERROR_SUCCESS) { if (error) *error = ErrorText(L"SetNamedSecurityInfoW(grant) failed", err) + L" path=" + path; return false; }
   return true;
 }
 
@@ -126,15 +126,30 @@ std::unique_ptr<StartedProvider> StartProvider(const StartProviderOptions& optio
   sc.Capabilities = nullptr; sc.CapabilityCount = 0; sc.Reserved = 0;
   if (!UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &sc, sizeof(sc), nullptr, nullptr)) { if (error) *error = ErrorText(L"UpdateProcThreadAttribute failed", GetLastError()); DeleteProcThreadAttributeList(attrs); for (const auto& g : provider->granted_dirs_) RevokeDirectory(g, sid); FreeSid(sid); if (owns_profile) DeleteAppContainerProfile(options.appcontainer_name.c_str()); return nullptr; }
 
+  HANDLE log_handle = INVALID_HANDLE_VALUE;
+  HANDLE nul_handle = INVALID_HANDLE_VALUE;
+  SECURITY_ATTRIBUTES inherit_sa{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
   STARTUPINFOEXW startup{};
   startup.StartupInfo.cb = sizeof(startup);
   startup.lpAttributeList = attrs;
+  if (!options.log_path.empty()) {
+    log_handle = CreateFileW(options.log_path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit_sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    nul_handle = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit_sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (log_handle != INVALID_HANDLE_VALUE) {
+      startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+      startup.StartupInfo.hStdOutput = log_handle;
+      startup.StartupInfo.hStdError = log_handle;
+      startup.StartupInfo.hStdInput = nul_handle != INVALID_HANDLE_VALUE ? nul_handle : nullptr;
+    }
+  }
   std::vector<wchar_t> command(options.command_line.begin(), options.command_line.end()); command.push_back(0);
   PROCESS_INFORMATION process{};
   const wchar_t* working_directory = options.working_directory.empty() ? nullptr : options.working_directory.c_str();
-  const BOOL created = CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE,
+  const BOOL created = CreateProcessW(nullptr, command.data(), nullptr, nullptr, log_handle != INVALID_HANDLE_VALUE,
       CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, nullptr, working_directory, &startup.StartupInfo, &process);
   const DWORD create_error = GetLastError();
+  if (log_handle != INVALID_HANDLE_VALUE) CloseHandle(log_handle);
+  if (nul_handle != INVALID_HANDLE_VALUE) CloseHandle(nul_handle);
   DeleteProcThreadAttributeList(attrs);
   FreeSid(sid);
   if (!created) { if (error) *error = ErrorText(L"CreateProcessW(AppContainer) failed", create_error); for (const auto& g : provider->granted_dirs_) { PSID s2 = nullptr; if (ConvertStringSidToSidW(sid_string.c_str(), &s2)) { RevokeDirectory(g, s2); LocalFree(s2); } } if (owns_profile) DeleteAppContainerProfile(options.appcontainer_name.c_str()); return nullptr; }
@@ -225,6 +240,8 @@ std::unique_ptr<StartedProvider> StartProviderFromManifest(const cardkit::host::
   options.working_directory = std::filesystem::path(manifest.exe).parent_path().wstring();
   for (const auto& dir : manifest.allowed_dirs) options.allowed_read_execute_dirs.push_back(dir.path);
   for (const auto& dir : manifest.writable_dirs) options.writable_dirs.push_back(dir.path);
+  wchar_t log_dir[32768]; const DWORD log_len = GetEnvironmentVariableW(L"CARDKIT_PROVIDER_LOG_DIR", log_dir, 32768);
+  if (log_len > 0 && log_len < 32768) options.log_path = (std::filesystem::path(std::wstring(log_dir, log_len)) / (std::wstring(manifest.appcontainer_name.begin(), manifest.appcontainer_name.end()) + L".log")).wstring();
   return StartProvider(options, error);
 }
 
