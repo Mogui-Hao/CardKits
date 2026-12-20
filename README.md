@@ -8,7 +8,7 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 
 ## 当前阶段
 
-**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面）；第三轮评审确认最终 V1 窗口模型（ADR-022：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计，不用 WinEventHook）；Windows SDK 已确认可用；**MVP 实现进行中**：步骤 1（proto + C++ 编解码）已合并 `main`；步骤 2（Host Named Pipe + IOCP）已合并 `main`；步骤 3（Host 单窗口 + DComp `IDCompositionSurface` 拷贝路径）已合并 `main`；步骤 4（共享内存帧传输）已合并 `main`；步骤 5（C++ SDK 骨架 + Scheduler 集成）已合并 `main`；步骤 6 已合并 `main`；步骤 7 已完成并合并 `main`；步骤 8 进行中：**manifest 发现/解析 + 用户配置 trust_policy 解析已完成**（`host/store`，62 checks）；其余 StartProvider/AppContainer/Job Object、完整性检查/警告 UI、网格布局尚待实现。
+**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面）；第三轮评审确认最终 V1 窗口模型（ADR-022：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计，不用 WinEventHook）；Windows SDK 已确认可用；**MVP 实现进行中**：步骤 1（proto + C++ 编解码）已合并 `main`；步骤 2（Host Named Pipe + IOCP）已合并 `main`；步骤 3（Host 单窗口 + DComp `IDCompositionSurface` 拷贝路径）已合并 `main`；步骤 4（共享内存帧传输）已合并 `main`；步骤 5（C++ SDK 骨架 + Scheduler 集成）已合并 `main`；步骤 6 已合并 `main`；步骤 7 已完成并合并 `main`；步骤 8 进行中：**manifest 发现/解析 + 用户配置 trust_policy + StartProvider 核心（AppContainer/ACL/Job Object）已完成**；尚未接 manifest/CLI/pipe ACL，完整性检查/警告 UI、网格布局、最终 E2E 仍待实现。
 
 路线图见 [docs/framework/00-overview.md](docs/framework/00-overview.md) §5 与 [design 文档 §16](桌面卡片库设计思路.md)。
 
