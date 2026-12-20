@@ -25,3 +25,6 @@ __pycache__/
 dist/
 # conversation notes are kept outside the repo; never commit them
 Q&A/
+venv/
+*.pyo
+.pytest_cache/

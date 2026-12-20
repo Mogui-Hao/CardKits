@@ -158,3 +158,8 @@ git grep -n -E "D:\\\\|C:\\\\Users\\\\" -- ':!*.md' ':!*.txt' ':!*.log'
 
 命中的行逐项确认：合理系统路径放行；本机路径改为参数化。文档里的命中同理处理。
 
+### F.3 Python 开发与 `.venv`（第十轮新增，立即生效）
+
+- Python 开发一律使用仓库根目录的虚拟环境：`python -m venv .venv`，然后 `.venv\Scripts\Activate.ps1`，再 `python -m pip install pybind11 pillow`。不要用系统 Python 全局安装依赖。
+- **不提交虚拟环境**：`.gitignore` 必须覆盖 `.venv/`、`venv/`、`__pycache__/`、`*.pyc`、`*.pyo`、`*.egg-info/`、`.pytest_cache/`。
+- 检查：`git ls-files | Select-String -Pattern '\.venv|venv|__pycache__'` 应为空；`git status --ignored` 应显示 `.venv/` 被忽略。

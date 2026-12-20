@@ -92,3 +92,15 @@ Spike 3：`tools/spikes/dcomp-shared-surface/` 与 `docs/spikes/dcomp-shared-sur
 所有改动遵守 **框架先行 → 细节文档 → 代码 → 验证 → Conventional Commits** 的流程，完整规则见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 每次开工前对照 [docs/framework/00-overview.md](docs/framework/00-overview.md) 确认模块、数据流与状态机约束；涉及框架变更必须先改框架文档并评审通过。
+
+## Python 开发环境
+
+Python SDK 开发/测试请使用仓库根目录的 `.venv`（不入 Git）：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install pybind11 pillow
+```
+
+`.gitignore` 已覆盖 `.venv/`、`venv/`、`__pycache__/`、`*.pyc`、`*.pyo`、`*.egg-info/`、`.pytest_cache/`。请勿用系统 Python 全局装包，也不要提交虚拟环境。Python 构建/测试命令见 [docs/details/sdk/canvas-api.md](docs/details/sdk/canvas-api.md) §4。

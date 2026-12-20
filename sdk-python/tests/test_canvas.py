@@ -57,6 +57,9 @@ class CanvasTests(unittest.TestCase):
         self.assertEqual(normalize_color('#11223344'), (17, 34, 51, 68))
         self.assertEqual(normalize_color((1, 2, 3)), (1, 2, 3, 255))
         with self.assertRaises(ValueError): normalize_color((1, 2))
+        self.assertEqual(normalize_color((1, 2, 3), alpha=128), (1, 2, 3, 128))
+        with self.assertRaises(ValueError): normalize_color((1, 2, 3), alpha=300)
+        with self.assertRaises(ValueError): normalize_color((1, 2, 3), alpha=-1)
         with self.assertRaises(ValueError): Canvas(0, 1)
 
     def test_alpha_premultiplication_rounding(self):

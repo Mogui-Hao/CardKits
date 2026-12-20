@@ -41,7 +41,9 @@ def normalize_color(color: Color, alpha: int | None = None) -> tuple[int, int, i
     if any(v < 0 or v > 255 for v in out):
         raise ValueError('color components must be in 0..255')
     if alpha is not None:
-        return (out[0] % 256, out[1] % 256, out[2] % 256, alpha)
+        if not 0 <= alpha <= 255:
+            raise ValueError('alpha must be in 0..255')
+        return (out[0], out[1], out[2], int(alpha))
     return out  # type: ignore[return-value]
 
 

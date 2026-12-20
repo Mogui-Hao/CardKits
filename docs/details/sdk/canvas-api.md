@@ -39,7 +39,11 @@
 
 ## 4. 构建与测试（Python SDK）
 
+> Python 开发使用仓库根目录 `.venv`（不提交 Git；`.gitignore` 覆盖 `.venv/`、`venv/`、`__pycache__/`、`*.pyc`、`*.pyo`、`*.egg-info/`、`.pytest_cache/`）。
+
 ```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install pybind11 pillow
 $pydir = (python -m pybind11 --cmakedir).Trim()
 cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DBUILD_TESTING=ON -Dpybind11_DIR="$pydir"
@@ -51,3 +55,13 @@ ctest --test-dir build -C Release -R cardkit_python_sdk_tests --output-on-failur
 - 测试：`sdk-python/tests/test_canvas.py`，7 个 unittest 用例（clear/commit 背景、fill_rect、text 可见像素、image alpha、image from bytes、颜色/校验、alpha premultiplied 舍入）；CTest 名称 `cardkit_python_sdk_tests`。2026-12-20 实测通过。
 - 运行测试的 `PYTHONPATH` 包含 `build/sdk-python`（`_native*.pyd`）与 `sdk-python/`（`cardkit` 包）；CTest 已设置（`ENVIRONMENT_MODIFICATION=PYTHONPATH=path_list_prepend:...`）。
 - 备注：pip 的 `pybind11_DIR` 为安装目录下 `share/cmake/pybind11`，不要写死盘符；用 `python -m pybind11 --cmakedir` 取得。
+
+## 5. 评审补充与限制（第十轮，步骤 6）
+
+- **commit 后仍可继续画**：`commit()` 返回独立不可变 `Frame`（`Frame.bgra` 是拷贝）；Canvas 可继续绘制，后续修改不影响已返回的 `Frame`。
+- **圆角**：`fill_rect` 的 `radius` 是单一参数（Pillow `rounded_rectangle`），不是每角独立；每角独立圆角（`rx1, ry1, rx2, ry2...`）是 V1 backlog。
+- **文本限制**：MVP 单行文本；**emoji 渲染 MVP 不支持**（Pillow 弱），V1 DirectWrite（C++ 侧）支持。
+- **`image(path)` 与 AppContainer**：`image(path)` 依赖 Provider 有文件读权限。按 ADR-021，MVP 起 Provider 就在 AppContainer 中（宽松 `allowed_dirs`），所以路径必须位于 manifest 的 `allowed_dirs` 内；`image(bytes)` / `image(PIL.Image)` 不受文件权限限制，业务层应优先用它们或把资源打包到 `allowed_dirs`。`image(path)` 失败抛出标准 Python 异常（`FileNotFoundError` / `PIL.UnidentifiedImageError` 等），本层不吞异常。
+- **没有 pybind11 时**：`find_package(pybind11 ... QUIET)` 会跳过 native module；Canvas 仍可构造/绘制（Pillow 原生），但 **`commit()` 抛 `RuntimeError`**，测试无法通过。CI/用户环境必须安装 pybind11（和 Pillow）。
+- **尚未端到端验证**：步骤 6 的 Python `Frame` 还没被 C++ Host 的 IPC/FrameTransport 消费；**端到端验证放到步骤 7**（Python Provider + C++ Host + 真实截图）。
+- **Backlog（V1）**：`commit()` 双拷贝（Pillow `tobytes()` + native `std::vector`）改 `memoryview` 直接传指针；`image()` 缩放 LANCZOS 对缩小可能失真，考虑 `thumbnail`/`BOX`；每角独立圆角；多行文本；缓存预乘结果（若成瓶颈）。
