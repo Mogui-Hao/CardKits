@@ -139,6 +139,49 @@ int main() {
     CHECK(!DefaultManifestDir().empty());
   }
 
+  // ---- User config: LOCALAPPDATA\CardKit\config.json, priority user > manifest > default warn ----
+  {
+    const auto config_default = cardkit::host::store::DefaultUserConfigPath();
+    CHECK(!config_default.empty());
+    CHECK(config_default.filename() == L"config.json");
+    CHECK(config_default.parent_path().filename() == L"CardKit");
+
+    cardkit::host::store::UserConfig none; std::wstring cfg_error;
+    CHECK(cardkit::host::store::LoadUserConfig(base / L"config-missing.json", none, &cfg_error));
+    CHECK(!none.has_trust_policy);
+
+    Manifest weather_manifest; CHECK(LoadManifest(base / L"weather.json", weather_manifest, &cfg_error));
+    CHECK(weather_manifest.trust_policy_specified);
+    Manifest clock_manifest; CHECK(LoadManifest(base / L"clock.json", clock_manifest, &cfg_error));
+    CHECK(!clock_manifest.trust_policy_specified);
+
+    auto res = cardkit::host::store::ResolveTrustPolicy(none, weather_manifest);
+    CHECK(res.policy == "warn" && res.source == "manifest");
+    res = cardkit::host::store::ResolveTrustPolicy(none, clock_manifest);
+    CHECK(res.policy == "warn" && res.source == "default");
+
+    WriteFile(base / L"config-dev.json", R"json({ "trust_policy": "dev" })json");
+    cardkit::host::store::UserConfig dev_cfg;
+    CHECK(cardkit::host::store::LoadUserConfig(base / L"config-dev.json", dev_cfg, &cfg_error));
+    CHECK(dev_cfg.has_trust_policy && dev_cfg.trust_policy == "dev");
+    res = cardkit::host::store::ResolveTrustPolicy(dev_cfg, weather_manifest);
+    CHECK(res.policy == "dev" && res.source == "user-config");  // user overrides manifest (strict too)
+    Manifest strict_manifest = clock_manifest; strict_manifest.trust_policy = "strict"; strict_manifest.trust_policy_specified = true;
+    res = cardkit::host::store::ResolveTrustPolicy(dev_cfg, strict_manifest);
+    CHECK(res.policy == "dev" && res.source == "user-config");
+
+    WriteFile(base / L"config-bad.json", R"json({ "trust_policy": "bogus" })json");
+    cardkit::host::store::UserConfig bad_cfg;
+    CHECK(!cardkit::host::store::LoadUserConfig(base / L"config-bad.json", bad_cfg, &cfg_error));
+    CHECK(!cfg_error.empty());
+    WriteFile(base / L"config-type.json", R"json({ "trust_policy": 123 })json");
+    CHECK(!cardkit::host::store::LoadUserConfig(base / L"config-type.json", bad_cfg, &cfg_error));
+    WriteFile(base / L"config-bom.json", "\xEF\xBB\xBF{ \"trust_policy\": \"strict\" }");
+    cardkit::host::store::UserConfig strict_cfg;
+    CHECK(cardkit::host::store::LoadUserConfig(base / L"config-bom.json", strict_cfg, &cfg_error));
+    CHECK(strict_cfg.has_trust_policy && strict_cfg.trust_policy == "strict");
+  }
+
   std::filesystem::remove_all(base, ec);
   std::printf("manifest store tests: %d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
