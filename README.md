@@ -82,7 +82,7 @@ $pydir = (python -m pybind11 --cmakedir).Trim()
 cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DBUILD_TESTING=ON -Dpybind11_DIR="$pydir" -DPython_EXECUTABLE="$PWD\.venv\Scripts\python.exe"
 cmake --build build --config Release --target cardkit-host cardkit_python_native -- /m
 ```
-构建产物：`build\host\Release\cardkit-host.exe` 与 `build\sdk-python\_native.cp313-win_amd64.pyd`（路径随生成器/配置可能不同）。
+构建产物：`build\host\Release\cardkit-host.exe` 与 `sdk-python\cardkit\_native.cp313-win_amd64.pyd`（native 输出到 package 内；路径随生成器/配置可能不同）。之后 `import cardkit` 通过 `pip install -e .\sdk-python` 即可使用，无需手拼 PYTHONPATH。
 
 ### 3) 准备 python-mini（Spike 2 产物，约 213MB，gitignore）
 若 `tools\spikes\appcontainer-python\build\python-mini\python.exe` 已存在可跳过；否则：
@@ -115,12 +115,40 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/spikes/appcontainer-py
 ```powershell
 ctest --test-dir build -C Release --output-on-failure
 ```
-AppContainer E2E 需要 CTest 注入的 `PYTHONPATH=<build>/sdk-python;<repo>/sdk-python` 与环境里的 python-mini；单独运行 test exe 可能缺 `_native`。
+CTest 自动注入 `PYTHONPATH=<repo>/sdk-python`（`pip install -e` 后也可直接 import）。AppContainer E2E 还需要环境里的 python-mini；单独运行 test exe 可能缺 `_native`。
 
 ### 前置 Spike（可选，独立实验；不是 MVP 实现）
 - [Spike 1](docs/spikes/appcontainer-d3d11.md)、[Spike 2](docs/spikes/appcontainer-python.md)、[Spike 3](docs/spikes/dcomp-shared-surface.md)、[Spike 4](docs/spikes/private-desktop.md)。
 - 复现参数：`-Compiler <path>` 或 `$env:MINGW_GXX`（MinGW g++）；`-PythonHome <dir>` 或 `$env:CARDKIT_SPIKE_PYTHON_HOME`；`-RebuildMini` 重新复制约 213MB 最小运行时；Spike 2 字体用 `%SystemRoot%\Fonts\arial.ttf`。
 - Spike 4 的 run.ps1 会临时改/恢复 Default 桌面 DACL。
+
+## 从 GitHub Release 下载与本地重新生成
+
+Release 产物（由维护者上传到 GitHub Releases，标签 `v0.1.0`）：
+
+- **`cardkit-host.exe`** — 独立 Host 可执行文件；下载后放到任意目录（建议与 `build\host\Release\` 等价位置），配合 `%LOCALAPPDATA%\CardKit\providers\` 的 manifest 与 python-mini 运行：
+  ```powershell
+  .\cardkit-host.exe --duration 10
+  ```
+  使用说明见本页「快速开始」；manifest 中的路径需要指向你本机的 python-mini / 样例 / SDK 目录（运行 `tools\setup-samples.ps1` 可按本仓库路径生成）。
+- **`cardkits-0.1.0-cp313-cp313-win_amd64.whl`**（Python 包 `cardkits`，含 `cardkit` 包、编译好的 `_native*.pyd` 和 `_native.pyi` 类型存根）：
+  ```powershell
+  python -m pip install .\cardkits-0.1.0-cp313-cp313-win_amd64.whl
+  python -c "import cardkit; print(cardkit.__version__)"
+  ```
+  wheel 的 `_native` 是 CPython 3.13 / Windows x64 二进制，需匹配 Python 版本；其他版本请按下面本地构建。
+
+本地重新生成 release 产物（先完成「快速开始」第 1–2 步）：
+```powershell
+# 1) Host（CMake Release）
+cmake --build build --config Release --target cardkit-host -- /m
+# 2) 原生扩展先产出到 sdk-python/cardkit/_native*.pyd，再打 wheel
+cmake --build build --config Release --target cardkit_python_native -- /m
+python -m pip wheel --no-deps .\sdk-python -w dist
+Copy-Item build\host\Release\cardkit-host.exe dist\cardkit-host.exe -Force
+Get-ChildItem dist
+```
+（本仓库用 setuptools 的 `pyproject.toml`，wheel 不自动编译 C++；先 CMake build 再 wheel。完整 scikit-build-core/wheel 自动构建与 PyPI 发布为 V1 backlog。）
 
 ## 贡献流程
 
@@ -143,7 +171,7 @@ python -m pip install pybind11 pillow
 ## AppContainer E2E 的前置条件（恢复测试时重要）
 
 - 需要先生成 Spike 2 的 `python-mini` 副本：`tools/spikes/appcontainer-python/build/python-mini/python.exe`（build artifact，gitignore，不入库；clean clone 先运行 `tools/spikes/appcontainer-python/run.ps1 -RebuildMini -PythonHome <python-home>`，或按 `docs/spikes/appcontainer-python.md` 复现）。
-- AppContainer E2E 必须通过 CTest 运行以继承 `PYTHONPATH=<build>/sdk-python;<repo>/sdk-python`（`ctest --test-dir build -C Release -R cardkit_appcontainer_e2e_test`）；直接运行 test exe 时缺少该环境会在 AppContainer 中报 `_native` 不可用。
+- AppContainer E2E 必须通过 CTest 运行以继承 `PYTHONPATH=<repo>/sdk-python`（`ctest --test-dir build -C Release -R cardkit_appcontainer_e2e_test`）；直接运行 test exe 时缺少该环境会在 AppContainer 中报 `_native` 不可用。
 - 完整性检查的 `StartProviderFromManifest` 内部含检查：Warn 默认拒绝（需传 prompt 的 Checked 版本）；`python-mini/python.exe` 签名有效时 Allow。
 
 **MVP 状态（步骤 9 完成）**：步骤 9 LayoutSnapshot 持久化 + HostStartup 重启 E2E 已合入 `main`；全量 ctest 15/15。详见 `docs/details/host/layout-snapshot.md`。

@@ -17,5 +17,5 @@ if(BUILD_TESTING)
     CARDKIT_WEATHER_SAMPLE="${CMAKE_SOURCE_DIR}/samples/weather-python/main.py")
   add_test(NAME cardkit_host_startup_tests COMMAND cardkit_host_startup_tests)
   set_tests_properties(cardkit_host_startup_tests PROPERTIES
-    ENVIRONMENT_MODIFICATION "PYTHONPATH=path_list_prepend:${CMAKE_BINARY_DIR}/sdk-python;PYTHONPATH=path_list_prepend:${CMAKE_SOURCE_DIR}/sdk-python")
+    ENVIRONMENT_MODIFICATION "PYTHONPATH=path_list_prepend:${CMAKE_SOURCE_DIR}/sdk-python")
 endif()

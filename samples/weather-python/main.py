@@ -11,7 +11,7 @@ for _path in (REPO_ROOT / 'sdk-python', REPO_ROOT / 'build' / 'sdk-python'):
     if _path.exists() and str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-from cardkit import ProviderRuntime
+from cardkit import Cursor, EventType, HitKind, ProviderRuntime
 
 STATE = {'temperature': 22}
 
@@ -26,12 +26,12 @@ def draw(canvas) -> None:
 
 def hits() -> list:
     # Button rect in card-local physical pixels; id=1 is used by on_event below.
-    return [{'id': 1, 'x': 10, 'y': 95, 'w': 86, 'h': 36, 'kind': 1, 'pass_through': False, 'cursor': 2}]
+    return [{'id': 1, 'x': 10, 'y': 95, 'w': 86, 'h': 36, 'kind': HitKind.TAP, 'pass_through': False, 'cursor': Cursor.HAND}]
 
 
 def on_event(msg: dict) -> bool:
     # Host Event hit_id is assigned by the card's HitRegion; MVP test/host may tap button (0,0,180,150) with id=1.
-    if msg.get('event_type') == 1 and msg.get('hit_id') == 1:
+    if msg.get('event_type') == EventType.TAP and msg.get('hit_id') == 1:
         STATE['temperature'] = 24 if STATE['temperature'] == 22 else 22
         return True
     return False

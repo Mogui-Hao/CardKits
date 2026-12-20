@@ -7,7 +7,7 @@ from typing import Callable, Optional, Sequence
 from .canvas import Canvas
 
 try:
-    import _native
+    from . import _native
 except ImportError as exc:  # pragma: no cover
     _native = None
     _native_import_error = exc

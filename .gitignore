@@ -28,3 +28,6 @@ Q&A/
 venv/
 *.pyo
 .pytest_cache/
+
+# compiled Python native extension (built by CMake target cardkit_python_native)
+sdk-python/cardkit/_native*.pyd
