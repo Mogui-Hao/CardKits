@@ -61,6 +61,9 @@ sequenceDiagram
 - 写：`Connection::Send` 先 `EncodeFramed`（失败返回 false），再加锁入队；若当前无 outstanding write，就发队首；完成后再发下一帧。同一连接帧按入队顺序发出。
 - `CloseConnection`：关闭 pipe、清空写队列，`OnDisconnected` 对每个连接只回调一次；原因包括 `connect_token mismatch`、`Hello.pid does not match kernel pipe client pid`、`integrity_level mismatch`、`protocol_version mismatch after handshake`、`heartbeat timeout`、`invalid control frame` 等。
 
+
+- **客户端必须设置消息读模式**：服务端 `CreateNamedPipeW` 的 `PIPE_READMODE_MESSAGE` 只影响服务端读方向；Provider 客户端用 `CreateFileW` 打开后必须调用 `SetNamedPipeHandleState(h, PIPE_READMODE_MESSAGE)`。否则客户端处于字节读模式，Host 连续 `WriteFile` 的 `Welcome`/`CreateInstance`/`SurfaceAllocated` 可能被一次 `ReadFile` 合并读走，简单按帧解析会丢后续消息。（步骤 5 e2e 调试确认。）
+
 ## 4. 握手与身份（B3/B4/B5）
 
 1. 连接后只接受 `Envelope.body == Hello`；先到来的其他消息 → 断开。
