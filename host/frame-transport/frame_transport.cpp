@@ -26,8 +26,9 @@ SlotState LoadState(const SlotHeader* header) {
   return static_cast<SlotState>(header->state.load(std::memory_order_acquire));
 }
 
-bool ValidHeader(const SlotHeader* header, uint64_t generation) {
-  return header->magic == kSlotMagic && header->header_version == kSlotHeaderVersion && header->generation == generation;
+bool ValidHeader(const SlotHeader* header, uint64_t generation, uint32_t width, uint32_t height) {
+  return header->magic == kSlotMagic && header->header_version == kSlotHeaderVersion && header->generation == generation &&
+         header->width == width && header->height == height;
 }
 
 }  // namespace
@@ -126,12 +127,13 @@ bool HostFrameTransport::DuplicateTo(HANDLE target_process, HANDLE* out_handle, 
 std::optional<ConsumedFrame> HostFrameTransport::AcquireLatest() {
   Impl& s = *impl_;
   if (!s.view) return std::nullopt;
-  for (;;) {
+  // Single consumer + Provider never writes a READY slot => CAS failure is theoretically impossible; still bound retries.
+  for (int attempt = 0; attempt < 16; ++attempt) {
     int best = -1;
     uint64_t best_seq = 0;
     for (uint32_t i = 0; i < kSlotCount; ++i) {
       SlotHeader* header = s.Header(i);
-      if (!ValidHeader(header, s.generation)) continue;
+      if (!ValidHeader(header, s.generation, s.width, s.height)) continue;
       if (LoadState(header) == SlotState::kReady) {
         const uint64_t seq = header->seq;
         if (best < 0 || seq > best_seq) { best = static_cast<int>(i); best_seq = seq; }
@@ -139,15 +141,13 @@ std::optional<ConsumedFrame> HostFrameTransport::AcquireLatest() {
     }
     if (best < 0) return std::nullopt;
 
-    // Any other READY slot is older than the selected one: READY -> SUPERSEDED -> FREE (no FrameAck).
+    // Any other READY slot is older than the selected one: skip it in one CAS READY -> FREE (no FrameAck).
     for (uint32_t i = 0; i < kSlotCount; ++i) {
       if (static_cast<int>(i) == best) continue;
       SlotHeader* header = s.Header(i);
-      if (!ValidHeader(header, s.generation)) continue;
+      if (!ValidHeader(header, s.generation, s.width, s.height)) continue;
       uint32_t expected = static_cast<uint32_t>(SlotState::kReady);
-      if (header->state.compare_exchange_strong(expected, static_cast<uint32_t>(SlotState::kSuperseded), std::memory_order_acq_rel, std::memory_order_acquire)) {
-        header->state.store(static_cast<uint32_t>(SlotState::kFree), std::memory_order_release);
-      }
+      header->state.compare_exchange_strong(expected, static_cast<uint32_t>(SlotState::kFree), std::memory_order_acq_rel, std::memory_order_acquire);
     }
 
     SlotHeader* selected = s.Header(static_cast<uint32_t>(best));
@@ -166,13 +166,14 @@ std::optional<ConsumedFrame> HostFrameTransport::AcquireLatest() {
     frame.pixels = s.PixelBytes(static_cast<uint32_t>(best));
     return frame;
   }
+  return std::nullopt;
 }
 
 bool HostFrameTransport::Release(uint32_t slot_index, uint64_t seq, std::wstring* error) {
   Impl& s = *impl_;
   if (!s.view || slot_index >= kSlotCount) { SetError(error, L"invalid slot index or mapping not created"); return false; }
   SlotHeader* header = s.Header(slot_index);
-  if (!ValidHeader(header, s.generation)) { SetError(error, L"slot header magic/version/generation mismatch"); return false; }
+  if (!ValidHeader(header, s.generation, s.width, s.height)) { SetError(error, L"slot header magic/version/generation/width/height mismatch"); return false; }
   if (LoadState(header) != SlotState::kConsuming) { SetError(error, L"slot is not CONSUMING"); return false; }
   if (header->seq != seq) { SetError(error, L"slot seq mismatch"); return false; }
   header->state.store(static_cast<uint32_t>(SlotState::kFree), std::memory_order_release);
@@ -201,9 +202,7 @@ struct ProviderFrameTransport::Impl {
   void Publish(uint32_t index, uint64_t seq, const uint8_t* bgra, uint32_t row_pitch, const std::vector<RectI32>& rects) {
     SlotHeader* header = Header(index);
     header->seq = seq;
-    header->width = width;
-    header->height = height;
-    header->generation = generation;
+    // width/height/generation are written once by Host Create and validated at Open; Provider must not rewrite them.
     header->dirty_rects_count = static_cast<uint32_t>(rects.size());
     for (uint32_t i = 0; i < kMaxDirtyRects; ++i) header->dirty_rects[i] = i < rects.size() ? rects[i] : RectI32{};
     uint8_t* dst = PixelBytes(index);
@@ -254,7 +253,7 @@ bool ProviderFrameTransport::Open(HANDLE mapping_handle, std::wstring* error) {
   }
   for (uint32_t i = 0; i < kSlotCount; ++i) {
     auto* header = reinterpret_cast<SlotHeader*>(static_cast<uint8_t*>(view) + static_cast<uint64_t>(i) * stride);
-    if (!ValidHeader(header, first->generation) || header->width != first->width || header->height != first->height) {
+    if (!ValidHeader(header, first->generation, first->width, first->height)) {
       UnmapViewOfFile(view); SetError(error, L"slot header mismatch"); return false;
     }
   }

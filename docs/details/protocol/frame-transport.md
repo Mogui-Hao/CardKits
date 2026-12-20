@@ -88,7 +88,7 @@ flowchart TB
     I -->|"是"| C
 ```
 
-- **Host 侧**：每次合成周期对每实例扫描所有 slot，取 `seq` 最大的 `READY`；其余 `READY` 标 `SUPERSEDED → FREE`；选中的 `→ CONSUMING` 消费，完成后 `FREE` + `FrameAck`。
+- **Host 侧**：每次合成周期对每实例扫描所有 slot，取 `seq` 最大的 `READY`；其余 `READY` 直接 `READY → FREE`（一步 CAS，无观察者需要的中间状态）；选中的 `→ CONSUMING` 消费，完成后 `FREE` + `FrameAck`。
 - **Provider 侧**：`commit()` 不等待 Host；若没有 FREE slot，只保留**最新** pending（旧 pending 直接丢弃）。收到 `FrameAck` 或下次周期检查到 slot 为 FREE 时，把 pending 写出。
 - **为什么不让 Provider 覆写最旧的 READY slot**：那会与 Host 正在 `CONSUMING` 读取的 slot 竞争/撕裂；把“丢弃中间帧”移到 Provider 本地 pending + Host 只消费最新 READY，语义上同样 latest-wins，且无数据竞争。
 - 内存/延迟上界：待写缓冲 1 份；每实例在途最多 2 个 slot；Provider 正常路径的 `commit()` 复杂度为 $O(1)$（最多扫描 2 个 slot 状态）。
@@ -96,7 +96,7 @@ flowchart TB
 ## 4. FrameAck / SUPERSEDED 的确认语义
 
 - `FrameAck(instance_id, seq)` 只在 Host **真正消费并完成呈现**该帧后发送。
-- 被 `SUPERSEDED` 的旧帧不产生 FrameAck；Provider 必须始终在写入前检查 `state == FREE`，不能等待每个 READY 都收到 Ack（否则会卡死）。
+- 被跳过的旧 READY 帧（直接 `READY → FREE`）不产生 FrameAck；Provider 必须始终在写入前检查 `state == FREE`，不能等待每个 READY 都收到 Ack（否则会卡死）。
 - Host 在一个合成周期内最多消费每实例 1 帧（最新者）；被跳过的旧帧直接归还。
 - 若 `FrameUpdate` 通知早于 Host 消费到达，Host 只记录“有就绪帧”；消费时以 slot 状态/seq 为准，不信任消息里的数据副本。
 
@@ -131,8 +131,15 @@ flowchart TB
 
 - 实现文件：[host/frame-transport/frame_transport.h](../../../host/frame-transport/frame_transport.h)、[frame_transport.cpp](../../../host/frame-transport/frame_transport.cpp)；CMake target `cardkit_frame_transport`；测试 [frame_transport_test.cpp](../../../host/frame-transport/tests/frame_transport_test.cpp)。
 - 布局：`SlotHeader` 512 字节（`static_assert(sizeof(SlotHeader)==512)`、`offsetof(generation)==296`、`std::atomic<uint32_t>::is_always_lock_free`）；`SlotByteSize(w,h)=align_256(512+4wh)`；Host 用 `CreateFileMappingW(INVALID_HANDLE_VALUE, PAGE_READWRITE, unnamed)` 创建 2-slot 映射并初始化 `magic/header_version/generation(>=1)/width/height/state=FREE`。
-- **Host 侧 API**：`HostFrameTransport::Create(width,height,generation)`、`DuplicateTo(target_process, &handle)`（`DuplicateHandle`，Provider 侧句柄值）、`AcquireLatest()`（扫描 READY 取最大 seq → CAS `READY→CONSUMING`；其他 READY → `SUPERSEDED→FREE`，无 Ack）、`Release(slot,seq)`（校验 CONSUMING + seq → `FREE`）；`Close` 释放 view/handle。
-- **Provider 侧 API**：`ProviderFrameTransport::Open(mapping_handle)`（取得重复句柄所有权，映射后关闭句柄；校验两 slot 的 header/尺寸）；`Commit(seq,bgra,row_pitch,dirty_rects,count)`：取 FREE（CAS→WRITING）→写 header/像素→`READY(release)`；两 slot 都非 FREE 时只保留最新 pending（拷贝），返回 `kPending`；`FlushPending()` 在 FrameAck/周期检查后把 pending 写入刚 FREE 的 slot；`has_pending()`、`last_published_seq()`。
+- **Host 侧 API**：`HostFrameTransport::Create(width,height,generation)`、`DuplicateTo(target_process, &handle)`（`DuplicateHandle`，Provider 侧句柄值）、`AcquireLatest()`（扫描 READY 取最大 seq → CAS `READY→CONSUMING`；其他 READY 一步 CAS `READY→FREE`（无 `SUPERSEDED` 中间态），无 Ack；重试上限 16 次，单消费者设计下几乎不会触发）、`Release(slot,seq)`（校验 CONSUMING + seq → `FREE`）；`Close` 释放 view/handle。
+- **Provider 侧 API**：`ProviderFrameTransport::Open(mapping_handle)`（取得重复句柄所有权，映射后关闭句柄；**Open 失败后 handle 已关闭，重试必须重新 DuplicateTo**；校验两 slot 的 header/尺寸）；`Commit(seq,bgra,row_pitch,dirty_rects,count)`：取 FREE（CAS→WRITING）→写 seq/dirty/像素→`READY(release)`；两 slot 都非 FREE 时只保留最新 pending（拷贝），返回 `kPending`；`FlushPending()`：**false 表示当下没有 FREE slot（READY/WRITING/CONSUMING 都被占），pending 保留，稍后重试（FrameAck 后/定时器），不是错误**；`has_pending()`、`last_published_seq()`。**`Commit`/`FlushPending`/`Close` 必须同一线程调用（非线程安全）；`HostFrameTransport::AcquireLatest/Release` 同样要求单消费者线程。**
 - **实现约定**：`dirty_rects_count==0` 或 >16 或裁剪后为空 → 整帧；逐项裁剪到卡片尺寸并丢弃负数/空/越界项；`AcquireLatest` 的最大 seq 基于 header `seq`，不信任 `FrameUpdate`；Host 只在 `Release` 后由上层发 `FrameAck`，本库不生成 IPC 消息。
 - **测试结果**：`cardkit_frame_transport_tests` **84 checks, 0 failures**；`ctest` **4/4 passed**（2026-12-20，MSVC 19.51 / Windows SDK 10.0.28000.0）。覆盖：两 slot 直接发布 + 消费/释放；latest-wins 跳过旧 READY 并归 FREE；双 slot 占满后 latest pending；FlushPending；dirty rect 裁剪/非法项/超 16 回退整帧；空 dirty_rects 整帧；重复 `Release`/错误 seq 拒绝；generation/宽高；`SlotByteSize` 边界。
+- **跨进程原子 ABI（B1）**：`SlotHeader::state` 的 `std::atomic<uint32_t>` 目前依赖 MSVC 实现（布局/二进制与 `LONG` 兼容、lock-free），非 MSVC 编译器需审计后再用。
+- **ValidHeader 防御（B3）**：Host 侧 `ValidHeader` 同时核对 `width/height` 与 mapping 一致；Provider `Publish` 不再重写 `width/height/generation`（Host Create 一次写入，Open 已校验；避免冗余竞争）。
+- **VirtualQuery 依赖（B4）**：`Open` 的 region 大小校验依赖 `MapViewOfFile` 对单个 section 的一个 view 是连续单个 region。
+- **`SlotStateAt` 仅诊断（B5）**：有并发竞争，不要用于生产决策。
+- **单消费者（B7）**：`AcquireLatest` 假设单个 Host 消费者；多消费者会 CAS 竞争。
+- **Resize/generation（B8）**：generation 变化时旧 mapping 失效；Host 必须发新 `SurfaceAllocated` + 新 handle，Provider 应停用旧 mapping（当前步骤尚未实现编排；见步骤 5）。
+- **Backlog（C 级）**：`DuplicateTo` 可将 `FILE_MAP_ALL_ACCESS` 缩窄为 `FILE_MAP_READ | FILE_MAP_WRITE`；`Create` 的 memset 保留用于清零 reserved（placement new 覆盖所有已命名字段）。
 - **本步未接**：IPC 的 `SurfaceAllocated/SurfaceReleased/FrameUpdate/FrameAck` 消息编排与 Scheduler（步骤 5）；Resize/LRU/generation 重建；V1 keyed-mutex 共享纹理；多生产者/多消费者；`AcquireLatest` 目前是轮询 API（不依赖通知）。

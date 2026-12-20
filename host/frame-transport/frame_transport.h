@@ -1,6 +1,6 @@
 // Shared-memory frame transport (MVP): Host creates a mapping with two 512-byte-header slots;
 // the Provider receives a duplicated handle and publishes frames via FREE -> WRITING -> READY.
-// Host consumes the latest READY per cycle (READY -> CONSUMING -> FREE); older READY -> SUPERSEDED -> FREE.
+// Host consumes the latest READY per cycle (READY -> CONSUMING -> FREE); older READY slots are skipped READY -> FREE.
 #pragma once
 
 #include <windows.h>
@@ -26,7 +26,6 @@ enum class SlotState : uint32_t {
   kWriting = 1,
   kReady = 2,
   kConsuming = 3,
-  kSuperseded = 4,
 };
 
 struct RectI32 {
@@ -86,7 +85,8 @@ class HostFrameTransport {
   // Duplicates the mapping handle into target_process (e.g. the suspended Provider).
   bool DuplicateTo(HANDLE target_process, HANDLE* out_handle, std::wstring* error = nullptr) const;
 
-  // Picks the highest-seq READY slot (if any), CAS READY->CONSUMING; older READY slots become SUPERSEDED->FREE.
+  // Picks the highest-seq READY slot (if any), CAS READY->CONSUMING; older READY slots are skipped READY->FREE.
+  // Not thread-safe: single Host consumer, call from one thread.
   std::optional<ConsumedFrame> AcquireLatest();
   // CONSUMING -> FREE for the consumed (slot_index, seq); caller sends FrameAck only after this succeeds.
   bool Release(uint32_t slot_index, uint64_t seq, std::wstring* error = nullptr);
@@ -106,6 +106,7 @@ class HostFrameTransport {
 
 enum class CommitStatus { kPublished, kPending, kError };
 
+// Not thread-safe: Commit / FlushPending / Close must be called from the same thread (the Provider render thread).
 class ProviderFrameTransport {
  public:
   ProviderFrameTransport();
@@ -124,6 +125,8 @@ class ProviderFrameTransport {
                       const RectI32* dirty_rects = nullptr, uint32_t dirty_rects_count = 0);
   // Try to publish the pending frame into a FREE slot (call on FrameAck or on a periodic check).
   // Returns true if a pending frame was published (or there is no pending frame).
+  // Returns false => both slots are currently unavailable (READY/WRITING/CONSUMING); pending stays intact and
+  // the caller should retry later (e.g. after the next FrameAck or on a timer). This is NOT an error.
   bool FlushPending();
   bool has_pending() const noexcept;
   uint64_t last_published_seq() const noexcept;
@@ -131,6 +134,7 @@ class ProviderFrameTransport {
   uint32_t width() const noexcept;
   uint32_t height() const noexcept;
   uint64_t generation() const noexcept;
+  // Diagnostic only; not for production decisions (state can change concurrently).
   SlotState SlotStateAt(uint32_t slot_index) const noexcept;
 
  private:
