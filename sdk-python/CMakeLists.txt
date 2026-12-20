@@ -46,3 +46,17 @@ if(BUILD_TESTING)
   set_tests_properties(cardkit_scheduler_python_dual_e2e_test PROPERTIES
     ENVIRONMENT_MODIFICATION "PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_BINARY_DIR};PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
+
+if(BUILD_TESTING)
+  add_executable(cardkit_appcontainer_e2e_test "${CMAKE_SOURCE_DIR}/host/scheduler/tests/scheduler_python_appcontainer_e2e_test.cpp")
+  target_link_libraries(cardkit_appcontainer_e2e_test PRIVATE cardkit_host_scheduler cardkit_start_provider cardkit_manifest_store cardkit_host_layout)
+  target_compile_definitions(cardkit_appcontainer_e2e_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 UNICODE _UNICODE
+    CARDKIT_PYTHON_EXECUTABLE="${Python_EXECUTABLE}"
+    CARDKIT_SDK_PYTHON_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    CARDKIT_SDK_PYTHON_BUILD_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+    CARDKIT_CLOCK_SAMPLE="${CMAKE_SOURCE_DIR}/samples/clock-python/main.py"
+    CARDKIT_WEATHER_SAMPLE="${CMAKE_SOURCE_DIR}/samples/weather-python/main.py")
+  add_test(NAME cardkit_appcontainer_e2e_test COMMAND cardkit_appcontainer_e2e_test)
+  set_tests_properties(cardkit_appcontainer_e2e_test PROPERTIES
+    ENVIRONMENT_MODIFICATION "PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_BINARY_DIR};PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
