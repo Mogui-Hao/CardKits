@@ -61,8 +61,10 @@ class RecordingHandler : public IpcEventHandler {
   std::vector<Envelope> messages;
   int32_t action_ack_code = 42;
   std::string action_ack_message = "test-ack";
+  std::atomic<Connection*> last_connection{nullptr};
 
-  void OnConnected(Connection&) override {
+  void OnConnected(Connection& connection) override {
+    last_connection.store(&connection, std::memory_order_release);
     { std::lock_guard<std::mutex> lock(mu); ++connected; }
     cv.notify_all();
   }
@@ -281,6 +283,29 @@ static void TestOversizedLengthPrefixRejected() {
   f.server.Stop();
 }
 
+
+static void TestHelloMissingProtocolVersionRejected() {
+  Fixture f; CHECK(f.Start(L"helloprotozero", L"tok-hpz"));
+  TestClient client; CHECK(client.Connect(f.cfg.pipe_name));
+  Envelope hello = MakeHello(f.cfg.connect_token, GetCurrentProcessId(), CurrentIntegrityRid());
+  hello.set_protocol_version(0);  // B5: Hello must explicitly carry its preferred version
+  CHECK(client.Send(hello));
+  CHECK(client.WaitClosed(2000)); CHECK(f.handler.WaitDisconnected(1)); CHECK(f.handler.connected == 0);
+  f.server.Stop();
+}
+
+static void TestSendAfterClosingReturnsFalse() {
+  Fixture f; CHECK(f.Start(L"sendclosed", L"tok-sc"));
+  TestClient client; CHECK(f.Handshake(client));
+  Connection* connection = f.handler.last_connection.load(std::memory_order_acquire);
+  CHECK(connection != nullptr);
+  client.Close();
+  CHECK(f.handler.WaitDisconnected(1));
+  Envelope heartbeat; heartbeat.set_seq(100); heartbeat.set_protocol_version(1); heartbeat.mutable_heartbeat()->set_seq(5);
+  if (connection) CHECK(!connection->Send(heartbeat));
+  f.server.Stop();
+}
+
 int main() {
   TestWelcomeFields();
   TestHandshakeHeartbeatActionAck();
@@ -288,6 +313,8 @@ int main() {
   TestPidMismatchRejected();
   TestMissingProtocolVersionAfterHandshakeRejected();
   TestUnsupportedVersionRejected();
+  TestHelloMissingProtocolVersionRejected();
+  TestSendAfterClosingReturnsFalse();
   TestHeartbeatTimeout();
   TestOversizedLengthPrefixRejected();
   std::printf("ipc tests: %d checks, %d failures\n", g_checks, g_failures);

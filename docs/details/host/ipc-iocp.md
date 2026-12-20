@@ -27,10 +27,12 @@ class IpcEventHandler {
 }
 ```
 
-- `ProviderConfig`：`provider_key`、`pipe_name`、`connect_token`、`session_id`、`host_version`、`dpi`、`theme`、`expected_appcontainer_sid`、`require_appcontainer`、`heartbeat_timeout_ms`（默认 15000）。
+- `ProviderConfig`：`provider_key`、`pipe_name`、`connect_token`、`pipe_sddl`（可选管道 SDDL，空=默认安全描述符）、`session_id`、`host_version`、`dpi`、`theme`、`expected_appcontainer_sid`、`require_appcontainer`、`heartbeat_timeout_ms`（默认 15000）。`require_appcontainer` / `expected_appcontainer_sid` 及 `connect_token` 由调用方（未来 `StartProvider`）从 manifest/启动参数解析后填入——**IPC 层只做校验，不做解析**。
 - `MakePipeName(sessionId, hostPid, connId)` 生成 `\\.\pipe\cardkit.{sessionId}.{hostPid}.{connId}`。
 - `Connection::Send(const Envelope&)`：线程安全，入队一帧（调用者负责设置 `Envelope.seq` 与 `protocol_version`）；`Connection::AllocateSeq()` 返回连接级单调序号（从 1 起）。`Connection::Disconnect(reason)` 线程安全关闭。
 - 所有 `IpcEventHandler` 回调都在 **IOCP worker 线程**上执行；handler 不应阻塞。
+- **`OnConnected` 语义**：在 `Welcome` 已排入发送队列之后、写完成之前调用。队列 FIFO，因此在 `OnConnected` 中立即 `Send` 的后续消息必然排在 `Welcome` 之后；但不要把它理解为 Welcome 已送达客户端。
+- **分派**：`IpcEventHandler::OnMessage` 是通用接口，上层 Scheduler 通过 `envelope.body_case()`（或 `action_request().action_case()`）自行 switch 分派；不是按类型回调。
 
 ## 3. 管道与 IOCP 流程
 
@@ -84,6 +86,8 @@ sequenceDiagram
 | 其他（如 `CreateInstance` 方向错误） | 断开（方向检查） | 无 |
 
 - **心跳超时**：`CheckHeartbeats` 在 IOCP 250ms 等待超时和每次完成事件后运行；`now - last_activity_ > heartbeat_timeout_ms` → 关闭，原因 `heartbeat timeout`。`last_activity_` 在握手成功时初始化，**只有 `Heartbeat` 会刷新它**（B6：其他流量不续命）。超时默认 15000ms，测试可配置较短。
+- **Host→Provider 的 Ack 匹配归属**：IPC 层**不跟踪发送送达**，`Connection::Send` 只入队。Host→Provider 的 11 条消息的 Ack 匹配由**上层 Scheduler（步骤 5）**维护 pending 表完成；Provider 回的 `Ack` 经 `kAck` 分支转给 `handler->OnMessage`。
+- **handler 在 OnMessage 内 Send 的顺序**：`OnMessage` 中 `connection.Send(...)` 的消息会排在 IPC 自动 `Ack(ActionRequest)` **之前**（同一连接 FIFO）——语义是“先执行完 handler，再 Ack 结果”。
 - **Ack 适用范围（B7）**：IPC 层自动 Ack 仅针对入站 `ActionRequest`；`Ack`/`FrameAck`/`Heartbeat` 不 Ack；`FrameUpdate` 走 `FrameAck`（不在本步）；`Hello`→`Welcome` 无需 Ack。**MVP 只发不重试**；本步没有发送超时重发/收 Ack 跟踪（V1 补）。
 
 ## 6. 当前局限（后续步骤补齐）
@@ -94,9 +98,14 @@ sequenceDiagram
 - 无发送队列背压上限/ACK 跟踪、无非阻塞 handler 线程池；handler 慢会阻塞 IOCP worker（当前仅骨架；Scheduler 接入时回调需轻量）。
 - 无正式日志模块（`OnDisconnected(reason)` 暴露原因，由上层记录）。
 
+- **发送队列无上限**：`write_queue_` 是 `std::deque`，无容量限制；对端不读时可持续增长，没有背压。MVP 可接受（上层发消息量小），V1 加限额/背压/审计。
+- **闭连接对象累积**：`connections_` 只增不减；`CloseConnection` 只关闭句柄/置 `closing_`，不删除 `Connection`（每个连接仍持有约 1MiB 读缓冲）。长时间运行会累积；MVP 可接受，V1 在安全时机清理已关闭连接。
+- **调试日志**：无正式日志模块；`CloseConnection` 目前用 `OutputDebugStringW` 打印断开原因，同时通过 `OnDisconnected(connection, reason)` 交给上层记录。
+- **Ack 匹配**：Host→Provider 发送的 Ack 匹配不由 IPC 层实现，由 Scheduler 步骤 5 维护 pending 表；IPC 层只把 Provider 的 `Ack` 转给 handler。
+- **`pending_reason_` 锁**：与写队列锁分离为 `reason_mu_`（避免语义混淆）。
 ## 7. 测试（`host/ipc/tests/ipc_server_test.cpp`）
 
-`ctest --test-dir build -C Release --output-on-failure` → **2/2 passed**（codec 118 checks + IPC 61 checks, 0 failures；2026-12-20，MSVC 19.51 / Windows SDK 10.0.28000.0）。
+`ctest --test-dir build -C Release --output-on-failure` → **2/2 passed**（codec 118 checks + IPC 72 checks, 0 failures；2026-12-20，MSVC 19.51 / Windows SDK 10.0.28000.0）。
 
 覆盖：
 
@@ -108,6 +117,10 @@ sequenceDiagram
 - `Hello.proto_versions` 不支持 → 断开。
 - 心跳超时（120ms 配置）→ `heartbeat timeout` 断开。
 - 长度前缀 >1 MiB → 断开。
+- `Hello` 缺 `Envelope.protocol_version`（=0）→ 断开。
+- `Connection::Send` 在 closing 后返回 false。
+- 代码审查 Bug 修复：同步 `WriteFile` 立即失败时不再自行 `CloseHandle`，而是设置 `pending_reason_="write failed"` 并 `PostQueuedCompletionStatus`，由 IOCP worker 统一 `CloseConnection` → `OnDisconnected`（即使没有 pending read）。
+- `ProviderConfig.pipe_sddl`：空串走默认；非空经 `ConvertStringSecurityDescriptorToSecurityDescriptorW` 生成 `SECURITY_ATTRIBUTES` 传给 `CreateNamedPipeW`（为 V1 AppContainer SID ACL 预留）。
 
 ## 8. 构建
 

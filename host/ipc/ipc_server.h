@@ -29,6 +29,7 @@ struct ProviderConfig {
   std::wstring provider_key;                 // diagnostic label (e.g. L"weather")
   std::wstring pipe_name;                    // full pipe path; use MakePipeName()
   std::wstring connect_token;                // one-time token passed on the Provider command line
+  std::wstring pipe_sddl;                    // optional SDDL security descriptor for CreateNamedPipeW; empty = default
   std::string session_id;                    // Welcome.session_id
   std::string host_version = "0.1.0";       // Welcome.host_version
   uint32_t dpi = 96;
@@ -97,6 +98,7 @@ class Connection {
   std::deque<std::vector<uint8_t>> write_queue_;
   bool write_pending_ = false;
   std::wstring pending_reason_;
+  std::mutex reason_mu_;
   std::mutex write_mu_;
   std::atomic<bool> closing_{false};
   bool disconnect_notified_ = false;

@@ -137,11 +137,17 @@ void Connection::StartNextWriteLocked() {
   if (!ok) {
     const DWORD err = GetLastError();
     if (err != ERROR_IO_PENDING) {
+      // Do NOT close the handle or set closing_ here (we hold write_mu_). Let the IOCP worker
+      // run CloseConnection -> OnDisconnected, even if there is no pending read completion.
       write_pending_ = false;
       write_queue_.clear();
-      closing_.store(true, std::memory_order_release);
-      CloseHandle(pipe_);
-      pipe_ = INVALID_HANDLE_VALUE;
+      {
+        std::lock_guard<std::mutex> reason_lock(reason_mu_);
+        pending_reason_ = L"write failed";
+      }
+      if (owner_ && owner_->iocp_ != INVALID_HANDLE_VALUE) {
+        PostQueuedCompletionStatus(owner_->iocp_, 0, reinterpret_cast<ULONG_PTR>(this), nullptr);
+      }
     }
   }
 }
@@ -153,6 +159,9 @@ void Connection::Disconnect(const wchar_t* reason) {
     if (pipe_ != INVALID_HANDLE_VALUE) { CloseHandle(pipe_); pipe_ = INVALID_HANDLE_VALUE; }
     write_queue_.clear();
     write_pending_ = false;
+  }
+  {
+    std::lock_guard<std::mutex> reason_lock(reason_mu_);
     pending_reason_ = reason ? reason : L"disconnected";
   }
   if (owner_ && owner_->iocp_ != INVALID_HANDLE_VALUE) {
@@ -187,11 +196,23 @@ void PipeServer::Stop() {
 bool PipeServer::RegisterProvider(ProviderConfig config, IpcEventHandler* handler, std::wstring* error) {
   if (iocp_ == INVALID_HANDLE_VALUE) { if (error) *error = L"IOCP not initialized"; return false; }
   if (config.pipe_name.empty()) { if (error) *error = L"pipe_name is empty"; return false; }
+  PSECURITY_DESCRIPTOR sddl_descriptor = nullptr;
+  SECURITY_ATTRIBUTES security_attributes{sizeof(SECURITY_ATTRIBUTES), nullptr, FALSE};
+  SECURITY_ATTRIBUTES* security_attributes_ptr = nullptr;
+  if (!config.pipe_sddl.empty()) {
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(config.pipe_sddl.c_str(), SDDL_REVISION_1, &sddl_descriptor, nullptr)) {
+      if (error) *error = L"ConvertStringSecurityDescriptorToSecurityDescriptorW(pipe_sddl) failed";
+      return false;
+    }
+    security_attributes.lpSecurityDescriptor = sddl_descriptor;
+    security_attributes_ptr = &security_attributes;
+  }
   HANDLE pipe = CreateNamedPipeW(
       config.pipe_name.c_str(),
       PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
       PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-      1, cardkit::proto::kMaxControlMessageBytes + 4, cardkit::proto::kMaxControlMessageBytes + 4, 0, nullptr);
+      1, cardkit::proto::kMaxControlMessageBytes + 4, cardkit::proto::kMaxControlMessageBytes + 4, 0, security_attributes_ptr);
+  if (sddl_descriptor) LocalFree(sddl_descriptor);
   if (pipe == INVALID_HANDLE_VALUE) { if (error) *error = L"CreateNamedPipeW failed"; return false; }
 
   std::unique_ptr<Connection> connection(new Connection(std::move(config)));
@@ -237,7 +258,7 @@ void PipeServer::WorkerLoop() {
     if (connection == nullptr) continue;
     if (overlapped == nullptr) {
       std::wstring reason;
-      { std::lock_guard<std::mutex> lock(connection->write_mu_); reason = connection->pending_reason_; }
+      { std::lock_guard<std::mutex> lock(connection->reason_mu_); reason = connection->pending_reason_; }
       CloseConnection(connection, reason.empty() ? L"disconnected" : reason.c_str());
       CheckHeartbeats();
       continue;
@@ -403,6 +424,7 @@ void PipeServer::CloseConnection(Connection* connection, const wchar_t* reason) 
   }
   if (!connection->disconnect_notified_) {
     connection->disconnect_notified_ = true;
+    OutputDebugStringW((std::wstring(L"CardKit IPC disconnect: ") + (reason ? reason : L"") + L"\n").c_str());
     if (connection->handler_) connection->handler_->OnDisconnected(*connection, reason);
   }
 }
