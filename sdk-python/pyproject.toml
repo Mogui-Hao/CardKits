@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cardkits"
+version = "0.1.0"
+description = "CardKit Python SDK: provider runtime, Canvas and native frame transport helpers"
+requires-python = ">=3.10"
+dependencies = ["pillow>=10"]
+license = { text = "MIT" }
+
+[tool.setuptools]
+packages = ["cardkit"]
+
+[tool.setuptools.package-data]
+cardkit = ["py.typed", "*.pyi", "_native*.pyd"]
