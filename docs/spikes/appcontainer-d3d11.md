@@ -23,7 +23,7 @@
 | OS | Windows 11，NT 10.0.26200.0 |
 | GPU | NVIDIA GeForce GT 710，驱动 30.0.14.7514 |
 | 编译器 | MinGW-w64 GCC 13.1.0（`D:\cpp\mingw64\bin\g++.exe`，静态链接） |
-| 工具链缺口 | 本机 VS 2026 已装（D:\Program\Microsoft Visual Studio\18\Community），但**未找到 Windows SDK 的 dcomp.h/d3d11.h**，所以本次 spike 用 MinGW 的 Windows 头/库编译；MSVC 构建链仍需补装/确认 |
+| 工具链 | MinGW-w64 GCC 13.1.0 编译运行；另已确认 **VS 2026 + Windows SDK 实际安装于自定义路径 `D:\Windows Kits\10`**（`vcvars64.bat` 可用、`dcomp.h`/`d3d11.h` 存在），MSVC 对 spike 源执行 `/c` 编译成功（`CL_EXIT=0`、`OBJ_OK`） |
 | 测试程序 | 单个 exe，两种模式：Host（默认）/ Provider（`--provider`，由 Host 以 AppContainer 启动） |
 
 ## 3. 被测流程
@@ -106,12 +106,12 @@ Provider: frame 0/1/2 rendered and ReleaseSync(1) -> hr=0x00000000
   - “Host 把共享纹理作为 DComp visual content / `visual->SetContent(sharedSurface)`”；
   - V1 性能模型里“共享纹理直接进 DComp 零拷贝”的假设。
 - **可行的 V1 路径（本 spike 已验证）**：Provider 渲染到 Host 共享纹理（keyed mutex 保护）→ Host 取帧后拷贝到 DComp 自己的 `IDCompositionSurface`（`CreateSurface` + `BeginDraw`/`EndDraw`，update surface 由 DComp 返回）→ `SetContent(surface)` + `Commit`。代价：**每帧多一次 Host 侧 GPU 拷贝**，并非零拷贝。
-- 待评估的更轻路径（本 spike 未做）：`DCompositionCreateSurfaceHandle` + `CreateSurfaceFromHandle` 的共享 composition surface、`IDXGISwapChain1`（swap chain）等；若要保住“零拷贝”宣传需另立 spike。
+- 待评估的更轻路径（本 spike 未做）：`DCompositionCreateSurfaceHandle` + `CreateSurfaceFromHandle` 的共享 composition surface、`IDXGISwapChain1`（swap chain）等；若要保住“零拷贝”宣传需另立 spike → **第二轮评审已追加 Spike 3**。
 - 另外两处 API 细节（写代码时避免）：`CreateSharedHandle` 在 `IDXGIResource1` 上（不是 `ID3D11Texture2D` 直接方法）；`OpenSharedResource1` 在 `ID3D11Device1` 上。设计文档 §17.2 的伪代码已按此更新。
 
 ### 5.3 工具链发现
 
-- 本机 MSVC C++ 工具集存在，但缺 Windows SDK（dxgi/d3d11/dcomp 头与库）；本次使用 MinGW 编译。Host 生产构建（C++20/MSVC）前需确认/安装 Windows SDK，或明确采用 MinGW 作为过渡。
+- 之前误判“缺 Windows SDK”：实际 SDK 在自定义根 `D:\Windows Kits\10\`（注册表 `KitsRoot10`），默认目录探测没有找到。`vcvars64.bat` 可正确设置 INCLUDE/LIB；用 MSVC 19.51 (`cl /std:c++20 /c`) 编译 `spike_d3d11.cpp` 成功（`CL_EXIT=0`、生成 obj）。MinGW 仍是 spike 脚本的默认编译路径（双工具链烟雾测试）；Host 生产构建走 MSVC + Windows SDK。
 
 ## 6. 复现
 
@@ -135,5 +135,5 @@ powershell -ExecutionPolicy Bypass -File tools/spikes/appcontainer-d3d11/run.ps1
 
 - 评估 `DCompositionCreateSurfaceHandle` / 共享 composition surface 或 swap chain 是否能避免 Host 每帧拷贝。
 - Host 的 DComp surface 方案需要测帧率/拷贝开销；在 60fps 目标下是否满足预算未知。
-- MSVC + Windows SDK 构建需确认（本机缺 SDK）；Host 是 C++20/MSVC 设计，MinGW 仅用于本次 spike。
+- MSVC 链接/运行整条 spike 尚未在脚本中切换（仅 `/c` 编译用 MSVC 验证通过）；Host 生产构建使用 MSVC + Windows SDK。
 - 共享纹理在 `Resize` 时的重建/同步、LRU 释放、帧槽 ack 与 keyed mutex 的配合尚未测。
