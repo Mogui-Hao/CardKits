@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -58,6 +59,42 @@ int main() {
   CHECK(signed_report.file_readable && signed_report.pe_valid);
   CHECK(signed_report.signature == SignatureStatus::Valid);
   CHECK(signed_report.decision == Decision::Allow);
+  const auto signed_hash_mismatch = EvaluateIntegrity(cmd, { std::string(64, '0') }, false, false, "warn");
+  CHECK(signed_hash_mismatch.signature == SignatureStatus::Valid);
+  CHECK(signed_hash_mismatch.decision == Decision::Warn);  // valid signature + hash mismatch => warn
+  CHECK(match.signature == SignatureStatus::Missing);
+  CHECK(match.decision == Decision::Warn);  // missing signature + hash match => warn
+  CHECK(mismatch.signature == SignatureStatus::Missing);
+  CHECK(mismatch.decision == Decision::Block);  // missing signature + hash mismatch => block
+
+
+  // ---- Warning UI core + audit + high-risk card_type confirmation ----
+  {
+    const std::filesystem::path audit_log = std::filesystem::temp_directory_path() / (L"cardkit-integrity-audit-" + std::to_wstring(GetCurrentProcessId()) + L".log");
+    std::error_code ec; std::filesystem::remove(audit_log, ec);
+    std::wistringstream no_answer(L"n\n"); std::wostringstream out1;
+    CHECK(!ConsoleWarningPrompt(unsigned_warn, no_answer, out1, audit_log));
+    CHECK(!std::filesystem::exists(audit_log));
+    std::wistringstream yes_answer(L"y\n"); std::wostringstream out2;
+    CHECK(ConsoleWarningPrompt(unsigned_warn, yes_answer, out2, audit_log));
+    CHECK(std::filesystem::exists(audit_log));
+    {
+      std::ifstream audit_in(audit_log, std::ios::binary); std::string log_text((std::istreambuf_iterator<char>(audit_in)), std::istreambuf_iterator<char>());
+      CHECK(log_text.find("continue_once") != std::string::npos);
+    }
+    const auto high_report = EvaluateIntegrity(self, { std::string(64, '0') }, false, false, "dev", L"com.example.test");
+    CHECK(high_report.decision == Decision::Warn);
+    bool has_high = false; for (const auto& f : high_report.findings) if (f.severity == Severity::High) has_high = true;
+    CHECK(has_high);
+    std::wistringstream wrong(L"wrong-type\n"); std::wostringstream out3;
+    CHECK(!ConsoleWarningPrompt(high_report, wrong, out3, audit_log));
+    std::wistringstream right(L"com.example.test\n"); std::wostringstream out4;
+    CHECK(ConsoleWarningPrompt(high_report, right, out4, audit_log));
+    std::ifstream audit_in2(audit_log, std::ios::binary); std::string log_text2((std::istreambuf_iterator<char>(audit_in2)), std::istreambuf_iterator<char>());
+    CHECK(log_text2.find("com.example.test") != std::string::npos);
+    CHECK(log_text2.find("continue_once") != std::string::npos);
+    std::filesystem::remove(audit_log, ec);
+  }
 
   CHECK(std::wstring(SignatureStatusName(SignatureStatus::Missing)) == L"missing");
   { const bool padding = EnableCertPaddingCheckEnabled(); std::printf("EnableCertPaddingCheck=%d\n", (int)padding); }
