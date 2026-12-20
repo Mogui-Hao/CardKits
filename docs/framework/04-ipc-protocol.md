@@ -112,4 +112,4 @@ sequenceDiagram
 
 ## 6. 待补细节文档
 
-`docs/details/protocol/messages.md`（字段表）、`versioning.md`（版本矩阵）、`frame-transport.md`（Ack/latest-wins 细节）。
+[messages.md](../details/protocol/messages.md)（字段表与 proto 定义）、[frame-transport.md](../details/protocol/frame-transport.md)（Ack/latest-wins 细节）；待补 `versioning.md`（版本矩阵）。
