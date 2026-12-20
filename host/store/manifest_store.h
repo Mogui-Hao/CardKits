@@ -24,6 +24,7 @@ struct Manifest {
   std::vector<ManifestDir> allowed_dirs;
   std::vector<ManifestDir> writable_dirs;
   std::string trust_policy = "warn";       // suggestion only; manifest must not declare "dev"
+  bool trust_policy_specified = false;  // whether trust_policy was present in the JSON
   std::vector<std::string> trusted_hashes;
   bool require_signature = false;
   bool require_hash_match = false;
@@ -47,5 +48,24 @@ class ManifestStore {
  private:
   std::filesystem::path directory_;
 };
+
+// User-local config (MVP: %LOCALAPPDATA%\\CardKit\\config.json). The only setting for now is trust_policy.
+struct UserConfig {
+  bool has_trust_policy = false;
+  std::string trust_policy;  // "dev" | "warn" | "strict"
+};
+
+std::filesystem::path DefaultUserConfigPath();
+
+// Missing file is valid (has_trust_policy == false). Invalid JSON/type/value -> false + error.
+bool LoadUserConfig(const std::filesystem::path& file, UserConfig& out, std::wstring* error = nullptr);
+
+struct TrustPolicyResolution {
+  std::string policy;  // "dev" | "warn" | "strict"
+  std::string source;  // "user-config" | "manifest" | "default"
+};
+
+// Priority: user config > manifest suggestion > default warn. "dev" can only come from user config.
+TrustPolicyResolution ResolveTrustPolicy(const UserConfig& user, const Manifest& manifest);
 
 }  // namespace cardkit::host::store

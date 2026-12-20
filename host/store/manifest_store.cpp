@@ -194,6 +194,7 @@ bool LoadManifest(const std::filesystem::path& file, Manifest& out, std::wstring
   if (!GetString(root, "appcontainer_name", manifest.appcontainer_name, false, error, field_error)) return fail("appcontainer_name");
   if (!GetString(root, "display_name", manifest.display_name, false, error, field_error)) return fail("display_name");
   if (!GetString(root, "version", manifest.version, false, error, field_error)) return fail("version");
+  manifest.trust_policy_specified = root.object.find("trust_policy") != root.object.end();
   if (!GetString(root, "trust_policy", manifest.trust_policy, false, error, field_error)) return fail("trust_policy");
   if (manifest.trust_policy == "dev") { if (error) *error = L"manifest must not declare trust_policy=dev (dev is local user-only)"; return false; }
   if (manifest.trust_policy != "warn" && manifest.trust_policy != "strict") { if (error) *error = L"trust_policy must be warn or strict (or omitted)"; return false; }
@@ -262,6 +263,41 @@ std::vector<Manifest> ManifestStore::Scan(std::vector<std::wstring>* warnings) c
     unique.push_back(std::move(manifest));
   }
   return unique;
+}
+
+std::filesystem::path DefaultUserConfigPath() {
+  const auto manifest_dir = DefaultManifestDir();
+  if (manifest_dir.empty()) return {};
+  return manifest_dir.parent_path() / L"config.json";
+}
+
+bool LoadUserConfig(const std::filesystem::path& file, UserConfig& out, std::wstring* error) {
+  out = UserConfig{};
+  if (file.empty()) return true;
+  std::error_code ec;
+  if (!std::filesystem::exists(file, ec)) return true;  // absent config is the normal first-run state
+  std::ifstream stream(file, std::ios::binary);
+  if (!stream) { if (error) *error = L"cannot open user config file"; return false; }
+  std::ostringstream buffer; buffer << stream.rdbuf();
+  std::string text = buffer.str();
+  if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF && static_cast<unsigned char>(text[1]) == 0xBB && static_cast<unsigned char>(text[2]) == 0xBF) text.erase(0, 3);
+  Json root; std::string parse_error; Parser parser(text);
+  if (!parser.Parse(root, parse_error)) { if (error) *error = L"invalid user config JSON: " + Widen(parse_error); return false; }
+  if (root.type != Json::Type::Object) { if (error) *error = L"user config root must be an object"; return false; }
+  auto it = root.object.find("trust_policy");
+  if (it == root.object.end()) return true;
+  if (it->second.type != Json::Type::String) { if (error) *error = L"user config trust_policy must be a string"; return false; }
+  const std::string& value = it->second.string;
+  if (value != "dev" && value != "warn" && value != "strict") { if (error) *error = L"user config trust_policy must be dev, warn or strict"; return false; }
+  out.has_trust_policy = true;
+  out.trust_policy = value;
+  return true;
+}
+
+TrustPolicyResolution ResolveTrustPolicy(const UserConfig& user, const Manifest& manifest) {
+  if (user.has_trust_policy) return {user.trust_policy, "user-config"};
+  if (manifest.trust_policy_specified) return {manifest.trust_policy, "manifest"};
+  return {"warn", "default"};
 }
 
 }  // namespace cardkit::host::store
