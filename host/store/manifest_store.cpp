@@ -215,6 +215,13 @@ bool LoadManifest(const std::filesystem::path& file, Manifest& out, std::wstring
   };
   if (!string_array("capabilities", manifest.capabilities)) return fail("capabilities");
   if (!string_array("trusted_hashes", manifest.trusted_hashes)) return fail("trusted_hashes");
+  if (auto it = root.object.find("args"); it != root.object.end()) {
+    if (it->second.type != Json::Type::Array) { if (error) *error = L"manifest args must be an array of strings"; return false; }
+    for (const auto& item : it->second.array) {
+      if (item.type != Json::Type::String) { if (error) *error = L"manifest args items must be strings"; return false; }
+      manifest.args.push_back(Widen(item.string));
+    }
+  }
 
   if (auto it = root.object.find("sizes"); it != root.object.end()) {
     if (it->second.type != Json::Type::Array) { if (error) *error = L"manifest sizes must be an array"; return false; }

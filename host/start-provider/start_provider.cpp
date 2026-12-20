@@ -5,6 +5,7 @@
 #include <userenv.h>
 
 #include <cstdio>
+#include <filesystem>
 #include <cstring>
 #include <vector>
 
@@ -166,6 +167,65 @@ std::unique_ptr<StartedProvider> StartProvider(const StartProviderOptions& optio
     return nullptr;
   }
   return provider;
+}
+
+std::wstring EnsureAppContainerSid(const std::wstring& appcontainer_name, std::wstring* error) {
+  if (appcontainer_name.empty()) { if (error) *error = L"appcontainer_name is required"; return {}; }
+  PSID sid = nullptr;
+  HRESULT hr = CreateAppContainerProfile(appcontainer_name.c_str(), L"CardKit Provider", L"CardKit Provider", nullptr, 0, &sid);
+  if (FAILED(hr) && hr != HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) { if (error) *error = L"CreateAppContainerProfile failed"; return {}; }
+  if (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
+    hr = DeriveAppContainerSidFromAppContainerName(appcontainer_name.c_str(), &sid);
+    if (FAILED(hr) || sid == nullptr) { if (error) *error = L"DeriveAppContainerSidFromAppContainerName failed"; return {}; }
+  }
+  LPWSTR text = nullptr;
+  if (!ConvertSidToStringSidW(sid, &text)) { if (error) *error = ErrorText(L"ConvertSidToStringSidW failed", GetLastError()); FreeSid(sid); return {}; }
+  std::wstring result(text);
+  LocalFree(text);
+  FreeSid(sid);
+  return result;
+}
+
+std::wstring BuildPipeSddl(const std::wstring& appcontainer_sid_string, std::wstring* error) {
+  if (appcontainer_sid_string.empty()) { if (error) *error = L"appcontainer SID is empty"; return {}; }
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) { if (error) *error = ErrorText(L"OpenProcessToken failed", GetLastError()); return {}; }
+  DWORD size = 0;
+  GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+  std::vector<BYTE> buffer(size);
+  DWORD returned = 0;
+  std::wstring user_sid;
+  if (size > 0 && GetTokenInformation(token, TokenUser, buffer.data(), size, &returned)) {
+    auto* user = reinterpret_cast<TOKEN_USER*>(buffer.data());
+    LPWSTR text = nullptr;
+    if (ConvertSidToStringSidW(user->User.Sid, &text)) { user_sid = text; LocalFree(text); }
+  }
+  CloseHandle(token);
+  if (user_sid.empty()) { if (error) *error = L"cannot get current user SID"; return {}; }
+  const std::wstring sddl = L"D:P(A;;GA;;;SY)(A;;GA;;;" + user_sid + L")(A;;GA;;;" + appcontainer_sid_string + L")";
+  PSECURITY_DESCRIPTOR descriptor = nullptr;
+  if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr)) { if (error) *error = ErrorText(L"generated pipe SDDL is invalid", GetLastError()); return {}; }
+  LocalFree(descriptor);
+  return sddl;
+}
+
+std::wstring BuildProviderCommandLine(const cardkit::host::store::Manifest& manifest, const std::wstring& pipe_name, const std::wstring& connect_token) {
+  std::wstring command = L"\"" + manifest.exe + L"\"";
+  for (const auto& arg : manifest.args) command += L" \"" + arg + L"\"";
+  command += L" --pipe-name \"" + pipe_name + L"\" --connect-token \"" + connect_token + L"\"";
+  return command;
+}
+
+std::unique_ptr<StartedProvider> StartProviderFromManifest(const cardkit::host::store::Manifest& manifest, const std::wstring& pipe_name, const std::wstring& connect_token, std::wstring* error) {
+  if (manifest.appcontainer_name.empty()) { if (error) *error = L"manifest appcontainer_name is required for StartProvider"; return nullptr; }
+  if (manifest.exe.empty()) { if (error) *error = L"manifest exe is required"; return nullptr; }
+  StartProviderOptions options;
+  options.appcontainer_name = std::wstring(manifest.appcontainer_name.begin(), manifest.appcontainer_name.end());
+  options.command_line = BuildProviderCommandLine(manifest, pipe_name, connect_token);
+  options.working_directory = std::filesystem::path(manifest.exe).parent_path().wstring();
+  for (const auto& dir : manifest.allowed_dirs) options.allowed_read_execute_dirs.push_back(dir.path);
+  for (const auto& dir : manifest.writable_dirs) options.writable_dirs.push_back(dir.path);
+  return StartProvider(options, error);
 }
 
 }  // namespace cardkit::host::start_provider

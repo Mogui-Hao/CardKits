@@ -16,6 +16,7 @@ struct ManifestDir {
 struct Manifest {
   std::string card_type;
   std::wstring exe;
+  std::vector<std::wstring> args;      // optional fixed arguments (e.g. Python script path); StartProvider appends --pipe-name/--connect-token
   std::string appcontainer_name;
   std::vector<std::string> capabilities;
   std::vector<std::pair<int, int>> sizes;

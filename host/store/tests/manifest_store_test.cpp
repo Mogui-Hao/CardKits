@@ -31,6 +31,7 @@ int main() {
     "exe": "C:/providers/weather/weather.exe",
     "appcontainer_name": "cardkit.weather",
     "capabilities": ["cardkit.capability.internet"],
+    "args": ["--demo-arg", "second"],
     "sizes": [[2,2],[2,4]],
     "display_name": "Weather",
     "version": "1.0.0",
@@ -60,6 +61,7 @@ int main() {
     CHECK(w.appcontainer_name == "cardkit.weather");
     CHECK(w.sizes.size() == 2 && w.sizes[0].first == 2 && w.sizes[1].second == 4);
     CHECK(w.capabilities.size() == 1 && w.capabilities[0] == "cardkit.capability.internet");
+    CHECK(w.args.size() == 2 && w.args[0] == L"--demo-arg" && w.args[1] == L"second");
     CHECK(w.allowed_dirs.size() == 1 && w.allowed_dirs[0].access == "RX");
     CHECK(w.writable_dirs.size() == 1 && w.writable_dirs[0].access == "M");
     CHECK(w.trusted_hashes.size() == 1 && w.trusted_hashes[0] == "abc123");
