@@ -5,6 +5,7 @@ if(NOT pybind11_FOUND)
 endif()
 
 pybind11_add_module(cardkit_python_native MODULE native/module.cpp)
+target_link_libraries(cardkit_python_native PRIVATE cardkit_sdk_cpp cardkit_frame_transport)
 set_target_properties(cardkit_python_native PROPERTIES
   OUTPUT_NAME "_native"
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
@@ -20,5 +21,16 @@ if(BUILD_TESTING)
   add_test(NAME cardkit_python_sdk_tests
            COMMAND "${Python_EXECUTABLE}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}/tests" -v)
   set_tests_properties(cardkit_python_sdk_tests PROPERTIES
+    ENVIRONMENT_MODIFICATION "PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_BINARY_DIR};PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
+
+if(BUILD_TESTING)
+  add_executable(cardkit_scheduler_python_e2e_test "${CMAKE_SOURCE_DIR}/host/scheduler/tests/scheduler_python_e2e_test.cpp")
+  target_link_libraries(cardkit_scheduler_python_e2e_test PRIVATE cardkit_host_scheduler)
+  target_compile_definitions(cardkit_scheduler_python_e2e_test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 UNICODE _UNICODE
+    CARDKIT_PYTHON_EXECUTABLE="${Python_EXECUTABLE}"
+    CARDKIT_CLOCK_SAMPLE="${CMAKE_SOURCE_DIR}/samples/clock-python/main.py")
+  add_test(NAME cardkit_scheduler_python_e2e_test COMMAND cardkit_scheduler_python_e2e_test)
+  set_tests_properties(cardkit_scheduler_python_e2e_test PROPERTIES
     ENVIRONMENT_MODIFICATION "PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_BINARY_DIR};PYTHONPATH=path_list_prepend:${CMAKE_CURRENT_SOURCE_DIR}")
 endif()

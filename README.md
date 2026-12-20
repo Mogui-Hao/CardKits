@@ -8,7 +8,7 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 
 ## 当前阶段
 
-**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面）；第三轮评审确认最终 V1 窗口模型（ADR-022：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计，不用 WinEventHook）；Windows SDK 已确认可用；**MVP 实现进行中**：步骤 1（proto + C++ 编解码）已合并 `main`；步骤 2（Host Named Pipe + IOCP）已合并 `main`；步骤 3（Host 单窗口 + DComp `IDCompositionSurface` 拷贝路径）已合并 `main`；步骤 4（共享内存帧传输）已合并 `main`；步骤 5（C++ SDK 骨架 + Scheduler 集成）已合并 `main`；步骤 6（Python SDK：Canvas API + Pillow 后端 + pybind11 原生桥）在分支 `feat/sdk-python` 中实现/待评审。
+**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面）；第三轮评审确认最终 V1 窗口模型（ADR-022：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计，不用 WinEventHook）；Windows SDK 已确认可用；**MVP 实现进行中**：步骤 1（proto + C++ 编解码）已合并 `main`；步骤 2（Host Named Pipe + IOCP）已合并 `main`；步骤 3（Host 单窗口 + DComp `IDCompositionSurface` 拷贝路径）已合并 `main`；步骤 4（共享内存帧传输）已合并 `main`；步骤 5（C++ SDK 骨架 + Scheduler 集成）已合并 `main`；步骤 6 已合并 `main`；步骤 7（Python IPC 绑定 + ProviderRuntime + Clock 示例 + Python Provider 端到端 Clock）在分支 `feat/sdk-python-ipc` 中实现/待评审（Weather Event 与两卡同屏尚未完成）。
 
 路线图见 [docs/framework/00-overview.md](docs/framework/00-overview.md) §5 与 [design 文档 §16](桌面卡片库设计思路.md)。
 
@@ -25,7 +25,8 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 - [x] MVP 步骤 3：Host 单窗口 + DComp root visual + `IDCompositionSurface` 拷贝路径（已合并 `main`）
 - [x] MVP 步骤 4：共享内存帧传输（已合并 `main`；第八轮评审修复已并入）
 - [x] MVP 步骤 5：C++ SDK 骨架 + Scheduler 集成 + 端到端测试（已合并 `main`；第九轮评审修复已并入）
-- [ ] MVP 步骤 6：Python SDK：Canvas API 文档 + Pillow 后端 + pybind11 native（分支 `feat/sdk-python`，待评审）
+- [x] MVP 步骤 6：Python SDK：Canvas API 文档 + Pillow 后端 + pybind11 native（已合并 `main`；第十轮修复已并入）
+- [ ] MVP 步骤 7：Python IPC 绑定 + ProviderRuntime + Clock/Weather 示例（分支 `feat/sdk-python-ipc`，待评审；仅 Clock 端到端）
 - [ ] MVP 步骤 7–9：Clock/Weather 示例（集成完整性检查）、生命周期收口、`LayoutSnapshot`
 - [ ] MVP 完成：NormalWindowMode 下 Clock + Weather 两张卡片跑通闭环
 
