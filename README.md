@@ -8,7 +8,7 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 
 ## 当前阶段
 
-**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面）；第三轮评审确认最终 V1 窗口模型（ADR-022：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计，不用 WinEventHook）；Windows SDK 已确认可用；**MVP 实现进行中**：步骤 1（proto + C++ 编解码）已合并 `main`；步骤 2（Host Named Pipe + IOCP）已合并 `main`；步骤 3（Host 单窗口 + DComp `IDCompositionSurface` 拷贝路径）已合并 `main`；步骤 4（共享内存帧传输）已合并 `main`；步骤 5（C++ SDK 骨架 + Scheduler 集成）已合并 `main`；步骤 6 已合并 `main`；步骤 7 已完成并合并 `main`；步骤 8 进行中：**manifest + 用户配置 + StartProvider（AppContainer/ACL/Job/SDDL）+ GridLayout + 真实 Python AppContainer 双卡 E2E + 完整性检查核心（PE/Authenticode/SHA-256/策略）已完成**；完整性检查接入 StartProvider、自签证书、工程化 warning UI 仍待实现。
+**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面）；第三轮评审确认最终 V1 窗口模型（ADR-022：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计，不用 WinEventHook）；Windows SDK 已确认可用；**MVP 实现进行中**：步骤 1（proto + C++ 编解码）已合并 `main`；步骤 2（Host Named Pipe + IOCP）已合并 `main`；步骤 3（Host 单窗口 + DComp `IDCompositionSurface` 拷贝路径）已合并 `main`；步骤 4（共享内存帧传输）已合并 `main`；步骤 5（C++ SDK 骨架 + Scheduler 集成）已合并 `main`；步骤 6 已合并 `main`；步骤 7 已完成并合并 `main`；步骤 8 进行中：**manifest + 用户配置 + StartProvider（AppContainer/ACL/Job/SDDL）+ GridLayout + 真实 Python AppContainer 双卡 E2E + 完整性检查核心（PE/Authenticode/SHA-256/策略）已完成**；完整性检查已接入 StartProvider（读句柄保持、用户策略/警告回调）；自签证书、工程化 warning UI 完整形态、吊销检查仍待实现。
 
 路线图见 [docs/framework/00-overview.md](docs/framework/00-overview.md) §5 与 [design 文档 §16](桌面卡片库设计思路.md)。
 

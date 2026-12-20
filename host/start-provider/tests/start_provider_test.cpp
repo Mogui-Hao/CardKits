@@ -81,7 +81,11 @@ int main() {
     CHECK(command.find(L"--pipe-name") != std::wstring::npos);
     CHECK(command.find(L"token-1") != std::wstring::npos);
     std::wstring manifest_error;
-    auto manifest_provider = cardkit::host::start_provider::StartProviderFromManifest(manifest, L"\\\\.\\pipe\\cardkit.test", L"token-1", &manifest_error);
+    cardkit::host::store::UserConfig no_user_config;
+    bool prompt_called = false;
+    auto denied = cardkit::host::start_provider::StartProviderFromManifestChecked(manifest, L"\\\\.\\pipe\\cardkit.test", L"token-1", no_user_config, [&](const cardkit::host::integrity::IntegrityReport& r) { prompt_called = r.decision == cardkit::host::integrity::Decision::Warn; return false; }, &manifest_error);
+    CHECK(denied == nullptr); CHECK(prompt_called); CHECK(!manifest_error.empty());
+    auto manifest_provider = cardkit::host::start_provider::StartProviderFromManifestChecked(manifest, L"\\\\.\\pipe\\cardkit.test", L"token-1", no_user_config, [](const cardkit::host::integrity::IntegrityReport&) { return true; }, &manifest_error);
     CHECK(manifest_provider != nullptr);
     if (manifest_provider) {
       HANDLE watch = nullptr;

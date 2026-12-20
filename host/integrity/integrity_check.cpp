@@ -135,6 +135,16 @@ void Add(IntegrityReport& report, const char* kind, Severity severity, const std
 
 }  // namespace
 
+bool EnableCertPaddingCheckEnabled() noexcept {
+  bool both = true;
+  for (const wchar_t* subkey : { L"SOFTWARE\\Microsoft\\Cryptography\\Wintrust\\Config", L"SOFTWARE\\WOW6432Node\\Microsoft\\Cryptography\\Wintrust\\Config" }) {
+    DWORD value = 0, size = sizeof(value), type = 0;
+    const LONG result = RegGetValueW(HKEY_LOCAL_MACHINE, subkey, L"EnableCertPaddingCheck", RRF_RT_REG_DWORD, &type, &value, &size);
+    if (result != ERROR_SUCCESS || value != 1) both = false;
+  }
+  return both;
+}
+
 const wchar_t* SignatureStatusName(SignatureStatus status) noexcept {
   switch (status) {
     case SignatureStatus::Valid: return L"valid";
@@ -157,6 +167,7 @@ IntegrityReport EvaluateIntegrity(const std::wstring& file_path, const std::vect
   report.pe_valid = CheckPe(file_path);
   if (!report.pe_valid) { Add(report, "pe-invalid", Severity::Blocking, L"Provider executable is not a valid PE image"); report.decision = Decision::Block; return report; }
 
+  report.cert_padding_check_enabled = EnableCertPaddingCheckEnabled();
   report.signature = CheckAuthenticode(file_path);
   const bool signature_ok = report.signature == SignatureStatus::Valid;
   if (report.signature == SignatureStatus::Missing) Add(report, "signature-missing", Severity::Warning, L"Provider executable has no Authenticode signature");

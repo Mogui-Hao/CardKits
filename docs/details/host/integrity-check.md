@@ -27,3 +27,13 @@
 - **自签证书/根 CA 生成、签名工具链、EnableCertPaddingCheck 检查**尚未实现。
 - **工程化 warning UI**：仅 `MessageBoxPrompt` 最小实现；尚无高风险“输入 card_type 才能继续”、仅本次继续不持久化/审计日志、结构化对话框、频率限制；`dev` 策略警告。
 - 证书吊销在线检查（当前 `WTD_REVOKE_NONE`）；哈希/签名组合的完整 ADR-020 分层未全部覆盖（例如签名有效+哈希不匹配、过期等分支仅部分）。
+
+## 接入 StartProvider（本轮续）
+
+- `StartProviderFromManifestChecked(manifest, pipe, token, user_config, prompt, error, out_report)`：
+  - 打开 `manifest.exe` 的 `CreateFileW(GENERIC_READ, FILE_SHARE_READ, ..., FILE_FLAG_SEQUENTIAL_SCAN)`（不共享写/删），**句柄保持到 `StartProvider` 返回（CreateProcessW 已返回）后才关闭**；
+  - `ResolveTrustPolicy(user_config, manifest)` 得 effective policy → `EvaluateIntegrity(...)` → `AuthorizeLaunch(report, prompt)`：Allow 通过，Block/警告被拒则不启动；
+  - `StartProviderFromManifest` 保持原签名，内部改为调用 Checked（无 prompt → Warn 默认拒绝）。既有测试改用 Checked 并显式传 prompt 验证“拒绝不启动 / 同意启动”。
+- 测试：start-provider tests 增加 prompt=false 时 `denied == nullptr` 且 `prompt_called`、错误非空、随后 prompt=true 启动成功。
+- `EnableCertPaddingCheckEnabled()`：读取 HKLM 两个 `EnableCertPaddingCheck` DWORD 并记录到 `IntegrityReport.cert_padding_check_enabled`。
+- **注意**：start-provider 测试的 probe 是未签名 exe，所以走 Warn→prompt=true；AppContainer E2E 的 python-mini python.exe 有有效签名 → Allow（无 warnings）。
