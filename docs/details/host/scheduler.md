@@ -33,7 +33,8 @@
 3. `Compositor::UpdateCardBGRA(instance_id, frame.width, frame.height, frame.pixels, frame.row_pitch)`：阻塞等待 GPU 拷贝完成（见 compositor 局限）。
 4. `HostFrameTransport::Release(slot, seq)`：CONSUMING→FREE。
 5. 若 Update 成功且连接仍打开：发送 `FrameAck { instance_id, seq=frame.seq }`（`Envelope.seq=connection.AllocateSeq()`、`protocol_version=1`）。**顺序：呈现完成 → 归还 slot → FrameAck**。
-6. 若 Update 失败：slot 仍归还 FREE，但不发 FrameAck（该帧未被呈现）。
+6. **无论 UpdateCardBGRA 成功与否，只要 Release 成功就发 FrameAck**：`FrameAck` 的语义是“Host 已消费完该 seq（Release 成功）”；呈现失败是 Host 自己的问题，不应让 Provider 永远等 FrameAck。`PollOnce` 返回 `presented ? 1 : 0`，呈现失败时会 `OutputDebugStringW` 记录。
+7. 未处理的 `ActionRequest`：`HostScheduler::OnMessage` 把 `MessageAck` 设为 `code=1 (Unknown)`、`message="action not handled by MVP scheduler"`，**绝不默认回 OK**。
 
 锁：`HostScheduler` 用一把 `mutex_` 保护 `instance_`/计数；`PollOnce` 持有它调用 UpdateCardBGRA/FrameAck；`OnMessage` 也会取锁（短暂）。这是骨架级串行化，后续 Scheduler 需要更细粒度/无阻塞设计。
 
@@ -77,4 +78,8 @@ sequenceDiagram
 - `PollOnce` 持有 scheduler mutex 并同步 GPU 等待；后续需与异步合成/真实 Scheduler 整合，避免阻塞 IOCP worker。
 - Provider 端仍是同进程线程模拟，未接 `StartProvider` 的 AppContainer/Job Object/进程启动（第 7 步示例集成完整性检查）。
 - SDK 仅有 `ProviderChannel` 与 CPU `Canvas` 骨架；完整 `Provider/Card/Context/Canvas`、D2D Canvas 后端、Python SDK 未实现。
+- **D1 / `provider_process` stale**：`SchedulerConfig.provider_process` 构造时固定。Provider 崩溃后以新 PID 重连时旧句柄失效 → `OnConnected` 的 `DuplicateTo` 失败 → 断开。MVP 单连接无重连可接受；V1 由 `StartProvider` 重新拉起 Provider 时更新 `provider_process`（`CreateProcess` 的 `PROCESS_INFORMATION.hProcess`，需 `PROCESS_DUP_HANDLE` 权限）。`Connection` 目前不暴露 client process HANDLE，只提供 PID。
+- **D2 / `PollOnce` 持锁阻塞 IOCP**：`HostScheduler::PollOnce` 在整个调用期间持有 `mutex_` 并调用 `Compositor::UpdateCardBGRA`（`ID3D11Query` 忙等，通常 <1ms 但非保证）。这期间 IOCP worker 收到 `Ack`/`FrameUpdate` 会在 `OnMessage` 等 `mutex_`。MVP 可接受；V1 必须把 `UpdateCardBGRA` 移出锁/改异步 GPU 队列，禁止在 IOCP worker 长阻塞。
+- **B1–B3 backlog**：呈现失败目前仅 `OutputDebugStringW`，无正式日志；`instance_` 在 `OnConnected` 发送失败时清理；e2e 的 `provider_thread.join()` 依赖 Provider 内部 Read 的 3s 超时（8s deadline 后 join 最多再等 3s）——可接受但 CI 需知悉。
+- **ActionRequest 现状**：MVP Scheduler 不执行任何 action；Provider 会收到 `Ack(code=1, Unknown)`。步骤 7 的 Clock/Weather 刷新按钮需要先实现 ActionRequest 处理（OpenApp/SetKv 等）。
 - `FrameUpdate` 只用于计数，没有利用通知做唤醒；`PollOnce` 轮询即可工作（符合框架：通知只做加速）。

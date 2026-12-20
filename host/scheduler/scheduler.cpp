@@ -66,7 +66,7 @@ void HostScheduler::OnConnected(Connection& connection) {
   *ci->mutable_theme() = config_.provider.theme;
   ci->set_init_kv_json("{}");
   const bool create_sent = connection.Send(create);
-  if (!create_sent) { connection.Disconnect(L"send CreateInstance failed"); return; }
+  if (!create_sent) { instance_->connected = false; instance_.reset(); connection.Disconnect(L"send CreateInstance failed"); return; }
 
   Envelope allocated;
   allocated.set_seq(connection.AllocateSeq());
@@ -81,18 +81,22 @@ void HostScheduler::OnConnected(Connection& connection) {
   sa->set_width(config_.width);
   sa->set_height(config_.height);
   const bool allocated_sent = connection.Send(allocated);
-  if (!allocated_sent) { connection.Disconnect(L"send SurfaceAllocated failed"); return; }
+  if (!allocated_sent) { instance_->connected = false; instance_.reset(); connection.Disconnect(L"send SurfaceAllocated failed"); return; }
   instance_->mapping_sent = true;
   // duplicated handle is owned by the Provider process (delivered as SurfaceAllocated.handle).
 }
 
-void HostScheduler::OnMessage(Connection&, const Envelope& envelope, MessageAck*) {
+void HostScheduler::OnMessage(Connection&, const Envelope& envelope, MessageAck* ack) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (!instance_) return;
   switch (envelope.body_case()) {
     case Envelope::kAck: ++instance_->ack_count; break;
     case Envelope::kFrameUpdate: ++instance_->frame_update_count; break;
-    default: break;  // ActionRequest auto-Ack is handled by PipeServer using MessageAck defaults.
+    case Envelope::kActionRequest:
+      // MVP Scheduler does not execute actions yet: never report unhandled actions as OK.
+      if (ack) { ack->code = 1; ack->message = "action not handled by MVP scheduler"; }
+      break;
+    default: break;
   }
 }
 
@@ -115,7 +119,9 @@ int HostScheduler::PollOnce() {
                                                     static_cast<uint32_t>(frame->row_pitch), &error);
   const bool released = instance_->transport->Release(frame->slot_index, frame->seq, &error);
   if (!released) return 0;  // slot stays CONSUMING; do not FrameAck an unreturned slot.
-  if (!presented) return 0;  // slot returned to FREE; no FrameAck for a frame that was not presented.
+  // FrameAck means "Host has finished consuming this seq" (Release succeeded), independent of whether
+  // presentation succeeded. A failed UpdateCardBGRA must not leave the Provider waiting for FrameAck.
+  if (!presented) OutputDebugStringW(L"HostScheduler: UpdateCardBGRA failed; FrameAck still sent after Release\n");
   Connection* connection = instance_->connection;
   if (connection && !connection->IsClosing()) {
     Envelope ack;
@@ -126,7 +132,7 @@ int HostScheduler::PollOnce() {
     frame_ack->set_seq(frame->seq);
     connection->Send(ack);
   }
-  return 1;
+  return presented ? 1 : 0;
 }
 
 int HostScheduler::ack_count() const { std::lock_guard<std::mutex> lock(mutex_); return instance_ ? instance_->ack_count.load() : 0; }
