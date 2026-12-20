@@ -22,3 +22,6 @@ dist/
 *.log
 Thumbs.db
 .DS_Store
+
+# keep spike evidence logs (ignored by *.log otherwise)
+!docs/spikes/artifacts/**/*.log

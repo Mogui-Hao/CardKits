@@ -1,7 +1,7 @@
 # 00 · 总览：目标、角色与架构
 
 > 层级：**框架层**。本文只描述角色、模块划分、数据流、接口边界与不变量；字段、常量、算法与公式放在 `docs/details/`。
-> 状态：草案（`docs/framework-v1` 分支，待评审）。上游依据：[桌面卡片库设计思路.md](../../桌面卡片库设计思路.md)、[问题答复 2026-12-20.md](<../../Q&A/问题答复 2026-12-20.md>)。
+> 状态：草案（`docs/framework-v1` 分支，待评审）。上游依据：[桌面卡片库设计思路.md](../../桌面卡片库设计思路.md)、[问题答复 2026-12-20.md](<../../Q&A/问题答复_2026-12-20-1.md>)。
 
 ## 1. 项目定位
 
@@ -20,7 +20,7 @@ MVP 的验收目标：在 NormalWindowMode 的 Host 窗口里同时显示两张�
 核心不变量（任何实现与改动都不得破坏）：
 
 1. **Host 是唯一的 UI 进程与位置权威**；Provider 只提交离屏帧、HitRegion 与 ActionRequest。
-2. **没有“每卡片一窗口”**：卡片是 Host 视觉树里的 visual；Host 只为“每显示器 + 受控浮层”建窗口，Provider 不创建、不拥有任何窗口。
+2. **没有“每卡片一窗口”**：卡片是 Host 视觉树里的 visual；Host 只为“每显示器 + 受控浮层”建窗口，Provider 不创建、不拥有任何窗口。**这是架构契约，不是 AppContainer 的自动保证**——Spike 2 实测 AppContainer 仍能 `CreateWindowExW` 并显示窗口，V1 需 Host 额外策略强制（见 [07-security.md](07-security.md)）。
 3. **Host 拥有 surface 生命周期**：surface 由 Host 创建并通过 `DuplicateHandle` 交给 Provider；Provider 只写入，不创建、不转交、不伪造 Host 侧对象。
 4. **Host 状态权威**：实例表、布局、KV、可见性、生命周期状态以 Host 为准；Provider 通过协议消息与 ActionRequest 请求改变，Host 校验后执行并持久化。
 5. **Provider 之间互不可见、互不直接调用**；跨卡片行为只能经 Host 的 Action/布局规则发生。
@@ -41,7 +41,7 @@ flowchart LR
     end
     P1 -->|"写：Host 授予的共享内存帧槽（BGRA）"| HOST
     P2 -->|"写：Host 授予的共享内存帧槽（BGRA）"| HOST
-    HOST -->|"D3D11 纹理 + DComp 合成"| DISPLAY["桌面显示器"]
+    HOST -->|"IDCompositionSurface + DComp 合成"| DISPLAY["桌面显示器"]
     HOST <-->|"布局 / KV / 恢复"| STORE["LocalAppData<br/>providers · layout · state"]
     HOST -->|"启动 / Job Object / 重启"| P1
     HOST -->|"启动 / Job Object / 重启"| P2
@@ -97,7 +97,7 @@ flowchart TB
 
 | 阶段 | 定位 | 是否在本次框架范围 |
 | --- | --- | --- |
-| **MVP 前置 Spike** | 验证 AppContainer + D3D11 共享纹理 + DComp，以及 AppContainer + Python 运行时；决定后续路线 | 是（先做） |
+| **MVP 前置 Spike** | **已完成**（2026-12-20）：Spike 1 = AppContainer + D3D11 共享纹理 + DComp；Spike 2 = AppContainer + Python 运行时。结果见 [docs/spikes/](../spikes/README.md) | 是（已做，待评审纳入） |
 | **MVP** | 空仓库跑通闭环：NormalWindowMode（单显示器）、Named Pipe + Protobuf、Host 创建共享内存 BGRA 双缓冲、Python SDK（pybind11 + Pillow）、网格布局、四回调生命周期、Job Object、`LayoutSnapshot`；示例 Clock + Weather | 是 |
 | **V1** | 公开 C++ SDK 与稳定 C ABI、D3D11 共享纹理、AppContainer、Per-Monitor V2 + 多屏、预热池、完整状态机、桌面图标避让起步、崩溃恢复 | 否（本框架预留接口） |
 | **V2** | WorkerW 桌面挂靠（验证目标）、DComp 动画、Provider 权限声明、帧率分级、z-order 遮挡检测、精确图标避让 | 否 |
@@ -106,6 +106,11 @@ flowchart TB
 **MVP 明确不做**：AppContainer、D3D11 共享纹理、公开 C++ SDK、桌面图标避让、遮挡检测、多屏、WorkerW 挂靠、键盘/文本/IME 输入、动画、emoji/复杂文本（V1 走 DirectWrite）。
 
 说明：两条前置 Spike 的结论可能影响 MVP/V1 的 Provider 运行模式；若 Spike 通过，仍按上表在 V1 启用 AppContainer。若失败，走“共享内存 + 普通进程 + Job Object”的 fallback，AppContainer 推后。
+
+**前置 Spike 结论（2026-12-20，详见 [Spike 1](../spikes/appcontainer-d3d11.md)、[Spike 2](../spikes/appcontainer-python.md)）**：
+
+- **Spike 1**：AppContainer 内 D3D11 + Host 创建的共享纹理（`SHARED_NTHANDLE | SHARED_KEYEDMUTEX`）+ `DuplicateHandle` + `OpenSharedResource1` + keyed mutex 三帧同步均通过；**但 DComp 不能直接 `SetContent(ID3D11Texture2D)`（E_INVALIDARG）**，Host 必须拷贝到 `IDCompositionSurface`（`BeginDraw`/`EndDraw`）再 `SetContent`——V1 多一次 Host 侧 GPU 拷贝，非零拷贝；屏幕截图验证通过。
+- **Spike 2**：最小 Python 3.13.12（212.9MB）+ Pillow 12.2 + `C:\Windows\Fonts\arial.ttf` 在 AppContainer 内可运行（运行时目录授 SID RX、输出目录授 Modify）；未授权文件读写和无 capability 网络被拒；**但 `CreateWindowExW` 成功且窗口可见**——原“AppContainer 禁止创建窗口”的假设作废，V1 需 Host 策略强制无窗口契约。
 
 ## 6. 文档地图
 
