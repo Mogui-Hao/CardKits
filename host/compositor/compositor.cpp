@@ -56,6 +56,7 @@ struct Compositor::Impl {
     ComPtr<IDCompositionVisual> visual;
     ComPtr<IDCompositionSurface> surface;
     ComPtr<ID3D11Texture2D> upload;
+    ComPtr<ID3D11Query> query;  // cached D3D11_QUERY_EVENT, reused per card
     uint32_t width = 0;
     uint32_t height = 0;
   };
@@ -162,7 +163,7 @@ bool Compositor::UpdateCardBGRA(uint64_t instance_id, uint32_t width, uint32_t h
   if (it == s.cards.end()) { SetError(error, L"unknown card instance"); return false; }
   Impl::CardEntry& entry = it->second;
   if (width != entry.width || height != entry.height) { SetError(error, L"frame dimensions do not match card surface"); return false; }
-  if (bgra == nullptr || row_pitch < width * 4u) { SetError(error, L"invalid BGRA buffer or row pitch"); return false; }
+  if (bgra == nullptr || static_cast<uint64_t>(row_pitch) < static_cast<uint64_t>(width) * 4u) { SetError(error, L"invalid BGRA buffer or row pitch"); return false; }
 
   if (!entry.upload) {
     D3D11_TEXTURE2D_DESC desc{};
@@ -196,19 +197,20 @@ bool Compositor::UpdateCardBGRA(uint64_t instance_id, uint32_t width, uint32_t h
       static_cast<UINT>(update_offset.x), static_cast<UINT>(update_offset.y), 0,
       entry.upload.Get(), 0, nullptr);
 
-  D3D11_QUERY_DESC query_desc{};
-  query_desc.Query = D3D11_QUERY_EVENT;
-  ComPtr<ID3D11Query> query;
-  hr = s.device->CreateQuery(&query_desc, query.GetAddressOf());
-  if (SUCCEEDED(hr)) {
-    s.context->End(query.Get());
-    BOOL completed = FALSE;
-    HRESULT data_hr = S_OK;
-    while ((data_hr = s.context->GetData(query.Get(), &completed, sizeof(completed), 0)) == S_FALSE) SwitchToThread();
-    if (FAILED(data_hr)) { entry.surface->EndDraw(); SetError(error, L"ID3D11DeviceContext::GetData(query) failed", data_hr); return false; }
-  } else {
-    s.context->Flush();
+  // Query is cached per card (created lazily) and reused; one outstanding Event query at a time.
+  // NOTE: the wait below busy-spins on the calling thread until the GPU copy completes; do not call
+  // UpdateCardBGRA from the IPC/IOCP worker thread. V1 will make this asynchronous and add a timeout.
+  if (!entry.query) {
+    D3D11_QUERY_DESC query_desc{};
+    query_desc.Query = D3D11_QUERY_EVENT;
+    hr = s.device->CreateQuery(&query_desc, entry.query.GetAddressOf());
+    if (FAILED(hr)) { entry.surface->EndDraw(); SetError(error, L"CreateQuery(D3D11_QUERY_EVENT) failed", hr); return false; }
   }
+  s.context->End(entry.query.Get());
+  BOOL completed = FALSE;
+  HRESULT data_hr = S_OK;
+  while ((data_hr = s.context->GetData(entry.query.Get(), &completed, sizeof(completed), 0)) == S_FALSE) SwitchToThread();
+  if (FAILED(data_hr)) { entry.surface->EndDraw(); SetError(error, L"ID3D11DeviceContext::GetData(query) failed", data_hr); return false; }
   update_texture.Reset();
   update_surface.Reset();
 

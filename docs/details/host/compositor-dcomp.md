@@ -110,4 +110,8 @@ $$
 - 卡片：每张卡一个 `IDCompositionVisual` + `IDCompositionDevice::CreateSurface(BGRA_UNORM, PREMULTIPLIED)`；`visual->SetContent(surface)`、`SetOffsetX/Y`、`root->AddVisual`。
 - 更新（MVP 全帧 BGRA）：`UpdateSubresource(uploadTexture)` → `surface->BeginDraw(nullptr, IID_IDXGISurface, ...)`（使用返回的 `offset`）→ `QI ID3D11Texture2D` → `CopySubresourceRegion(updateTex, 0, offset.x, offset.y, ...)` → `D3D11_QUERY_EVENT` 等待 → `EndDraw()` → `Commit()`。**BeginDraw 成功后任何失败路径都会调用 EndDraw**；BeginDraw 失败不调用 EndDraw。从不 `SetContent(ID3D11Texture2D)`。
 - 局限（后续步骤）：仅全帧更新（未接入 dirty rects/FrameTransport）；每个 Compositor 仅一个窗口（MVP 单屏）；未接入 Scheduler/IPC/输入命中；未实现 device-lost 重建；未实现 resize（`RemoveCard`+`CreateCard` 可重建）；无日志模块（返回 `error` 字符串）。
+- **`WS_EX_TOPMOST`**：MVP 使用 `WS_EX_TOPMOST` 让 NormalWindowMode 窗口置于最上；V1 挂 WorkerW 时移除 TOPMOST，并调整 `WS_EX_NOACTIVATE` 之外的窗口样式。
+- **阻塞与忙等**：`UpdateCardBGRA` 的 `D3D11_QUERY_EVENT` 等待是 `SwitchToThread()` 忙等，会阻塞调用线程直到 GPU 完成 `CopySubresourceRegion`；MVP 单线程同步、单次拷贝 <1ms 可接受。**不要把 `UpdateCardBGRA` 放到 IPC/IOCP worker 线程调用**（IPC 的 `OnMessage` 都在 IOCP worker 上，`FrameUpdate` handler 若直接调用会卡住整个 IPC 泵）；V1 接异步完成检查。**忙等无超时**，GPU 卡死会死循环；V1 加超时。
+- **query 缓存**：每个 `CardEntry` 惰性创建并复用 `ID3D11Query`（`D3D11_QUERY_EVENT`），每次更新只 `End/GetData`，不再每次 `CreateQuery`。
+- **Backlog（V1）**：`BeginDraw` 具体脏 rect；`WM_ERASEBKGND` 返回 1（若闪烁）；`CoInitializeEx` STA 与上层线程模型协调；限制 D3D feature level（拒绝软件渲染）；`GetData` 超时；Per-Monitor V2 DPI / `WM_DPICHANGED`；`AddVisual` 成功后 `Commit` 失败时 `RemoveVisual` 的错误路径清理（当前概率极低、MVP 可接受）。
 - 冒烟测试（真实窗口 + 屏幕 GDI 截图，2026-12-20，MSVC 19.51 / Windows SDK 10.0.28000.0）：**13 checks, 0 failures**。两卡同时显示：Card A 中心 RGB=(204,51,51)、Card B 中心 RGB=(30,100,220)；A 第二帧更新为 (20,180,60)；`CreateCard` 重复 id、非法尺寸更新、`RemoveCard` 未知 id 均被拒绝。截图不落盘/不入库。
