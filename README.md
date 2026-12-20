@@ -61,7 +61,7 @@ cardkit/
 
 当前阶段尚无可运行示例。MVP 完成后，本节将给出从仓库构建 Host、安装 `clock-python` / `weather-python` manifest、以及运行 `cardkit-cli add ...` 的完整命令。
 
-目前可运行的是两条前置 Spike（均为独立实验，不是 MVP 实现）：
+目前可运行的是前置 Spike（均为独立实验，不是 MVP 实现；Spike 1/2/4 有 `run.ps1`，Spike 3 步骤见其记录）：
 
 ```powershell
 # Spike 1: AppContainer + D3D11 共享纹理 + DComp（MinGW 编译；需要交互桌面做屏幕截图验证）
@@ -72,6 +72,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/spikes/appcontainer-py
 ```
 
 Spike 3：`tools/spikes/dcomp-shared-surface/` 与 `docs/spikes/dcomp-shared-surface.md`；Spike 4：`tools/spikes/private-desktop/` 与 `docs/spikes/private-desktop.md`（`run.ps1` 会临时改/恢复 Default 桌面 DACL）。
+
+**Spike 复现参数（环境变量/参数清单）**：
+
+- `-Compiler <path>` 或 `$env:MINGW_GXX`：MinGW `g++` 路径（缺省走 PATH 上的 `g++`）。
+- `-PythonHome <dir>` 或 `$env:CARDKIT_SPIKE_PYTHON_HOME`：Python 3.13 安装目录（Spike 2 首次运行或 `-RebuildMini` 时需要）。
+- `-RebuildMini`：重新从 Python 安装目录复制约 213MB 的最小运行时。
+- Spike 2 字体使用 `%SystemRoot%\Fonts\arial.ttf`（系统固定路径）；构建/输出目录由脚本相对定位（`build/`、`out/`，均 gitignore）。
 
 ## 贡献流程
 
