@@ -20,14 +20,14 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 - [x] MVP 前置 Spike 2：[AppContainer + Python 运行时](docs/spikes/appcontainer-python.md)（Python/Pillow 通过；实测 AppContainer 不禁止创建窗口）
 - [ ] 追加 Spike 3（DCompositionCreateSurfaceHandle 零拷贝共享 composition surface，不阻塞 MVP）
 - [ ] 追加 Spike 4（私有桌面 + Default 桌面 DACL 拒绝 + WinEventHook 审计，不阻塞 MVP）
-- [ ] 安装 Windows SDK（MSVC C++20 正式工具链；MinGW 仅 Spike 用）
+- [x] 确认 Windows SDK / MSVC 工具链（SDK 实际位于 `D:\Windows Kits\10`；`vcvars64.bat` 可用，MSVC `/c` 编译 spike 源成功；Host 正式构建走 MSVC + Windows SDK，MinGW 仅 Spike 脚本默认）
 - [ ] MVP 实现：NormalWindowMode 下 Clock + Weather 两张卡片跑通闭环
 
 **前置 Spike 结论速览**：
 
 - **Spike 1**：AppContainer 内 D3D11 + Host 创建的共享纹理（NTHANDLE + keyed mutex）+ `DuplicateHandle` + `OpenSharedResource1` + keyed mutex 三帧同步通过；但 **DComp 不能直接 `SetContent(ID3D11Texture2D)`**（E_INVALIDARG），Host 必须拷贝到 `IDCompositionSurface`（BeginDraw/EndDraw）再 `SetContent`，故 V1 多一次 Host 侧 GPU 拷贝（非零拷贝）。
 - **Spike 2**：最小 Python 3.13.12（212.9MB）+ Pillow 12.2 + 系统 `arial.ttf` 在 AppContainer 内可运行（运行时目录授 SID RX、输出目录授 Modify）；未授权文件读写与网络被拒；**但 AppContainer 不禁止 `CreateWindowExW`（创建的窗口可见，Host 确认），安全模型需以 Host 策略强制“无窗口契约”**。
-- **工具链现状**：本机 VS 2026 的 MSVC 工具集存在，但缺 Windows SDK（dcomp.h/d3d11.h 等）；两条 Spike 暂用 MinGW-w64 GCC 13.1 编译。正式 Host 构建（C++20 / MSVC）前需补齐 Windows SDK 或明确过渡工具链。
+- **工具链现状**：VS 2026 的 MSVC 与 Windows SDK 均可用——SDK 在自定义根 `D:\Windows Kits\10`（默认目录探测不到；`vcvars64.bat` 可正确设置 INCLUDE/LIB），MSVC 对 Spike 1 源 `/c` 编译成功。Spike 脚本仍使用 MinGW-w64 GCC 13.1（双工具链烟雾测试）；正式 Host 构建用 MSVC C++20 + Windows SDK。
 
 **第二轮评审要点（2026-12-20）**：
 

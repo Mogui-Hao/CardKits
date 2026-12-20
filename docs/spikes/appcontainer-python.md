@@ -22,7 +22,7 @@
 | Python | 3.13.12（`D:\Python\Python313`，`python.exe`） |
 | Pillow | 12.2.0（从原安装的 `Lib\site-packages\PIL` 复制） |
 | 编译器（launcher） | MinGW-w64 GCC 13.1.0，静态链接 |
-| 测试机现状 | 无 Windows SDK（MSVC 工具集存在但缺头/库），同 Spike 1 |
+| Windows SDK | 实际安装于 `D:\Windows Kits\10`（自定义路径，默认目录探测不到）；VS 2026 MSVC + `vcvars64.bat` 可用；本 spike 的 launcher 仍用 MinGW 编译 |
 
 **最小运行时副本**（`tools/spikes/appcontainer-python/build/python-mini/`，已 gitignore，由 launcher 的 `--prepare-mini` 生成）：
 
@@ -128,7 +128,7 @@ SPIKE2 RESULT: PASS
 
 - 原始安装的 Python 体积 2.6GB（大量第三方包）；Provider 分发应只带 python-mini + Pillow（或 wheel 自带所需内容），不要依赖用户全局 Python。
 - `delete profile` / `icacls /remove:g` 已执行且清理后 `icacls build` 不再含该 SID；ACL 仅授予本次测试目录。
-- 工具链：与 Spike 1 相同，本机缺 Windows SDK，launcher 用 MinGW 编译；正式 Host 构建前需补 SDK 或确认替代工具链。
+- 工具链：SDK 实际位于 `D:\Windows Kits\10`（之前默认路径探测不到）；launcher 仍用 MinGW；Host 正式构建使用 MSVC + Windows SDK（见 Spike 1 的 MSVC 编译验证）。
 
 ## 6. 复现
 
