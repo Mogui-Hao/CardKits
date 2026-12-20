@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # AppContainer / ACL / 私有桌面 细节
 
 > 细节层，对应 [07-security.md](../../framework/07-security.md) 与 [02-provider.md](../../framework/02-provider.md) §7。实测依据：[Spike 2](../../spikes/appcontainer-python.md)（Python/Pillow 与文件、网络、窗口边界）。

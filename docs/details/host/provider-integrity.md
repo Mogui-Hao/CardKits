@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 启动前完整性检查与信任策略（Provider Integrity）
 
 > 细节层，对应 [07-security.md](../../framework/07-security.md) §4、ADR-020，以及 [02-provider.md](../../framework/02-provider.md) §2/§7 的 `StartProvider(manifest)` 路径。

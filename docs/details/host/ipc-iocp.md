@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Host IPC 细节：Named Pipe + IOCP + 握手/心跳（MVP）
 
 > 细节层，对应 [docs/framework/04-ipc-protocol.md](../../framework/04-ipc-protocol.md)、[08-lifecycle.md](../../framework/08-lifecycle.md) 与 [docs/details/protocol/messages.md](../protocol/messages.md)。实现：[host/ipc/ipc_server.h](../../../host/ipc/ipc_server.h)、[ipc_server.cpp](../../../host/ipc/ipc_server.cpp)。

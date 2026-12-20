@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Host compositor: single top-level window + D3D11 + DirectComposition visuals.
 // Card content is copied into a DComp-owned IDCompositionSurface via BeginDraw/EndDraw.
 #pragma once

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Shared-memory frame transport (MVP): Host creates a mapping with two 512-byte-header slots;
 // the Provider receives a duplicated handle and publishes frames via FREE -> WRITING -> READY.
 // Host consumes the latest READY per cycle (READY -> CONSUMING -> FREE); older READY slots are skipped READY -> FREE.

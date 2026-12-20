@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // MVP step 9: persisted card layout snapshot at %LOCALAPPDATA%\CardKit\layout.json.
 #pragma once
 

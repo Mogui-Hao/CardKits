@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 add_library(cardkit_host_compositor STATIC compositor.cpp)
 target_include_directories(cardkit_host_compositor PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(cardkit_host_compositor PUBLIC d3d11 dxgi dxguid dcomp dwmapi user32 gdi32 ole32)

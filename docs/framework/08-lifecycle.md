@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 08 · 生命周期与调度
 
 > 层级：**框架层**。描述实例状态机、触发信号、调度节拍与看门狗语义；退避参数、定时器实现与帧率分级细节见 `docs/details/algorithms/*`、`docs/details/host/provider-lifecycle.md`。

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 include(FetchContent)
 
 # Protobuf v21.12 (no Abseil dependency). Static libprotobuf + protoc.

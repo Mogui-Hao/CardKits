@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+
 # 协议消息与字段定义（MVP，协议版本 1）
 
 > 细节层，对应 [docs/framework/04-ipc-protocol.md](../../framework/04-ipc-protocol.md) 与 [05-frame-transport.md](../../framework/05-frame-transport.md)。唯一机器定义为 [proto/cardkit.proto](../../../proto/cardkit.proto)；本文说明字段、方向、默认值与版本/测试约定。

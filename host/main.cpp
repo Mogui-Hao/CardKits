@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // CardKit standalone GPU host entry (MVP). Console subsystem so startup/errors and console warning prompts are visible.
 #include <windows.h>
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 #include "layout_snapshot.h"
 #include <windows.h>
 #include <cstdio>

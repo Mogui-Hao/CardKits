@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Spike 2 task: run inside AppContainer via python.exe.
 # argv: <out_dir> <font_path>
 import ctypes

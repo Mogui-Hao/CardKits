@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 06 — 打包与分发（占位，V1）
 
 **MVP 状态**：Python 卡片以源码目录 + manifest 的形式运行；CardKit 目前不提供卡片市场、安装器、自动更新、签名/发布流水线。

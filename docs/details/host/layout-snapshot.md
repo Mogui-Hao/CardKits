@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # LayoutSnapshot 持久化（步骤 9）
 
 > 实现：[host/layout/layout_snapshot.h](../../../host/layout/layout_snapshot.h)、[layout_snapshot.cpp](../../../host/layout/layout_snapshot.cpp)；测试 [layout_snapshot_test.cpp](../../../host/layout/tests/layout_snapshot_test.cpp)。

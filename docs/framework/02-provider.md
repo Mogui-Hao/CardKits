@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 02 · Provider：生命周期与协议交互
 
 > 层级：**框架层**。描述 Provider 进程的角色、启动/握手/实例生命周期、回调与 Host 的交互顺序；具体消息字段、线程实现与计时器常量见 `docs/details/protocol/*`、`docs/details/sdk/*`。

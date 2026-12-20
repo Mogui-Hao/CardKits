@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Minimal Python Provider event loop (step 7): ProviderChannel + ProviderFrameTransport + Canvas."""
 from __future__ import annotations
 

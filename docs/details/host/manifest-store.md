@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Provider Manifest 发现（步骤 8 第一片，MVP）
 
 > 实现：[host/store/manifest_store.h](../../../host/store/manifest_store.h)、[manifest_store.cpp](../../../host/store/manifest_store.cpp)；测试 [manifest_store_test.cpp](../../../host/store/tests/manifest_store_test.cpp)。对应框架 [02-provider.md](../../framework/02-provider.md) §7。

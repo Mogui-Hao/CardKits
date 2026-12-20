@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Host Compositor 细节：DComp 视觉树与 `IDCompositionSurface` 呈现
 
 > 细节层，对应 [docs/framework/01-host.md](../../framework/01-host.md) §2 与 [05-frame-transport.md](../../framework/05-frame-transport.md) §3。实测依据：[Spike 1](../../spikes/appcontainer-d3d11.md)。

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // CardKit MVP wire protocol (protocol version 1).
 // Field-level definitions are documented in docs/details/protocol/messages.md.
 // Control messages: 4-byte little-endian length prefix + serialized Envelope.

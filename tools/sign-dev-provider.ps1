@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 param(
   [string]$FilePath = '',
   [string]$Subject = 'CN=CardKit Dev Code Signing',

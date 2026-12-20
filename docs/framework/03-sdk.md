@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 03 · SDK：分层与 ABI 边界
 
 > 层级：**框架层**。描述 SDK 的分层、每层职责、ABI/协议版本边界与线程约定；导出函数清单、结构体字段与打包细节见 `docs/details/sdk/*`。

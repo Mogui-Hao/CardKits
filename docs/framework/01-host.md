@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 01 · Host：模块划分与内部数据流
 
 > 层级：**框架层**。描述 Host 内部模块边界、线程模型与数据流；模块内的算法、字段、常量见 `docs/details/host/*` 等。上游依据：[00-overview.md](00-overview.md)、[桌面卡片库设计思路.md §4](../../桌面卡片库设计思路.md)。

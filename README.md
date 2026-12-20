@@ -1,16 +1,18 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # CardKit
 
 CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一的 UI 进程与位置权威，Provider 只产出内容帧、交互区域和行为请求**。
 
 **框架文档入口：[docs/framework/00-overview.md](docs/framework/00-overview.md)**
 
-> 设计来源：[桌面卡片库设计思路.md](桌面卡片库设计思路.md)（原始交接文档，已按 2026-12-20 答复修订）与 docs/framework、docs/details 中的决策记录；评审对话记录不入库。
+> 设计来源：《桌面卡片库设计思路》（已移至 CardKit-Notes，不入库）与 docs/framework、docs/details 中的决策记录；评审对话记录不入库。
 
 ## 当前阶段
 
 **阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面）；第三轮评审确认最终 V1 窗口模型（ADR-022：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计，不用 WinEventHook）；Windows SDK 已确认可用；**MVP 实现进行中**：步骤 1（proto + C++ 编解码）已合并 `main`；步骤 2（Host Named Pipe + IOCP）已合并 `main`；步骤 3（Host 单窗口 + DComp `IDCompositionSurface` 拷贝路径）已合并 `main`；步骤 4（共享内存帧传输）已合并 `main`；步骤 5（C++ SDK 骨架 + Scheduler 集成）已合并 `main`；步骤 6 已合并 `main`；步骤 7 已完成并合并 `main`；步骤 8 进行中：**manifest + 用户配置 + StartProvider（AppContainer/ACL/Job/SDDL）+ GridLayout + 真实 Python AppContainer 双卡 E2E + 完整性检查核心（PE/Authenticode/SHA-256/策略）已完成**；完整性检查已接入 StartProvider；MVP 级自签开发证书/签名工具、card_type 确认+审计日志 warning 核心、ADR-020 三项分层已完成；证书吊销/过期与完整对话框形态为 V1 backlog。
 
-路线图见 [docs/framework/00-overview.md](docs/framework/00-overview.md) §5 与 [design 文档 §16](桌面卡片库设计思路.md)。
+路线图见 [docs/framework/00-overview.md](docs/framework/00-overview.md) §5。
 
 - [x] 仓库初始化（`main` 首提交：README + 总览 + `.gitignore`）
 - [x] 框架文档 v1 评审通过并合并 `main`（2026-12-20）
@@ -175,3 +177,9 @@ python -m pip install pybind11 pillow
 - 完整性检查的 `StartProviderFromManifest` 内部含检查：Warn 默认拒绝（需传 prompt 的 Checked 版本）；`python-mini/python.exe` 签名有效时 Allow。
 
 **MVP 状态（步骤 9 完成）**：步骤 9 LayoutSnapshot 持久化 + HostStartup 重启 E2E 已合入 `main`；全量 ctest 15/15。详见 `docs/details/host/layout-snapshot.md`。
+
+## Licensing
+
+CardKit is **multi-licensed by path**: `host/` is Apache-2.0, `proto/`, SDKs (`sdk-cpp/`, `sdk-python/`), `samples/`, `tools/` are MIT, protocol specs (`04-ipc-protocol.md`, `05-frame-transport.md`, `docs/details/protocol/*.md`) are CC0-1.0, and other documentation (including this README/CONTRIBUTING) is CC-BY-4.0. See the root [LICENSE](LICENSE) for the authoritative path table, full-text files and the host-license trade-off rationale. Source files carry SPDX headers.
+
+**Trademark:** The name **CardKit** (and its logos) is a trademark of the CardKit project. The permissive licenses above grant copyright/patent permissions only; they do not grant permission to use the CardKit name to imply endorsement or to name a modified fork. Compatible independent implementations are welcome under CC0 protocol specs, but must not claim official CardKit status.

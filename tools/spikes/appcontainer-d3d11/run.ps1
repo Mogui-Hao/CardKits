@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Rebuild and run Spike 1 (AppContainer + D3D11 shared texture + DComp)
 # Compiler: set $env:MINGW_GXX to a MinGW g++.exe path, or pass -Compiler; falls back to `g++` on PATH.
 param([string]$Compiler = $env:MINGW_GXX)

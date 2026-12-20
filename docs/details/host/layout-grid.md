@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 网格布局（步骤 8，MVP）
 
 > 实现：[host/layout/grid_layout.h](../../../host/layout/grid_layout.h)、[grid_layout.cpp](../../../host/layout/grid_layout.cpp)；测试 [grid_layout_test.cpp](../../../host/layout/tests/grid_layout_test.cpp)。

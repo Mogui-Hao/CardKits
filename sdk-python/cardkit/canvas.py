@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Canvas API (Pillow backend) for the CardKit Python SDK (step 6 skeleton).
 
 The backend-agnostic surface is documented in docs/details/sdk/canvas-api.md.

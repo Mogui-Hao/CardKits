@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 add_library(cardkit_host_ipc STATIC ipc_server.cpp)
 target_include_directories(cardkit_host_ipc PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(cardkit_host_ipc PUBLIC cardkit_proto advapi32)

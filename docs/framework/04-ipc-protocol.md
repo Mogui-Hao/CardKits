@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+
 # 04 · IPC 协议：消息集合与时序
 
 > 层级：**框架层**。描述传输、握手、消息家族、方向、可靠性语义与版本协商；具体字段编号、编码、错误码与超时常量放在 `docs/details/protocol/*` 与 `proto/cardkit.proto`。

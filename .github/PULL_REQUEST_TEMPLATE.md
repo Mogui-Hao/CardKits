@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 ## 摘要
 
 <!-- 简述本 PR 的变更与动机 -->

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 find_package(pybind11 CONFIG QUIET)
 if(NOT pybind11_FOUND)
   message(STATUS "pybind11 not found; skipping CardKit Python native module (pip install pybind11 and pass -Dpybind11_DIR=...).")

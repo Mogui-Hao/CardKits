@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Step 9 Host startup orchestration: scan manifests, restore/initialize LayoutSnapshot, launch Providers at saved rects.
 #pragma once
 

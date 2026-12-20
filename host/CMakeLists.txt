@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 add_subdirectory(ipc)
 add_subdirectory(compositor)
 add_subdirectory(frame-transport)

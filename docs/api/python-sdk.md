@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # CardKit Python SDK API 参考（MVP 0.1.0）
 
 包名：`cardkit`（PyPI 分发名 `cardkits`）。手写单页参考；自动生成工具链为 V1 backlog（见文末）。

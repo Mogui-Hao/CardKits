@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 add_library(cardkit_integrity STATIC integrity_check.cpp)
 target_include_directories(cardkit_integrity PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(cardkit_integrity PUBLIC wintrust crypt32 bcrypt advapi32 user32)

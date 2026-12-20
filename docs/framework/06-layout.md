@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # 06 · 布局引擎与坐标系统
 
 > 层级：**框架层**。描述布局引擎的职责、坐标空间、输入输出与与调度/持久化的边界；网格算法、常量、冲突规则见 `docs/details/host/layout-grid.md`、`docs/details/algorithms/dpi-conversion.md`。

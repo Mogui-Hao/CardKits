@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Host Scheduler 骨架与端到端链路（MVP 步骤 5）
 
 > 细节层，对应 [framework/04-ipc-protocol.md](../../framework/04-ipc-protocol.md)、[05-frame-transport.md](../../framework/05-frame-transport.md)、[08-lifecycle.md](../../framework/08-lifecycle.md)。实现：[host/scheduler/scheduler.h](../../../host/scheduler/scheduler.h)、[scheduler.cpp](../../../host/scheduler/scheduler.cpp)。

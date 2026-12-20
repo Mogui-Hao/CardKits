@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Spike 2：AppContainer + Python 运行时
 
 - **日期**：2026-12-20

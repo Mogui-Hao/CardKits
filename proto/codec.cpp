@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include "codec.h"
 
 #include <limits>

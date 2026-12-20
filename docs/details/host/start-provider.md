@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # StartProvider：AppContainer + ACL + Job Object（步骤 8）
 
 > 实现：[host/start-provider/start_provider.h](../../../host/start-provider/start_provider.h)、[start_provider.cpp](../../../host/start-provider/start_provider.cpp)；测试 [start_provider_test.cpp](../../../host/start-provider/tests/start_provider_test.cpp)。

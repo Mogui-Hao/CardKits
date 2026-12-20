@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // MVP step 8: simple 2-column grid layout for NormalWindowMode cards (physical pixels).
 #pragma once
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # Type stubs for the compiled CardKit native bridge (cardkit._native).
 from typing import Any, Optional, Sequence
 

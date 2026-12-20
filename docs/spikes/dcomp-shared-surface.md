@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Spike 3：`DCompositionCreateSurfaceHandle` 共享 composition surface 零拷贝路径
 
 - **日期**：2026-12-20（第二轮评审追加）

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # CardKit 贡献流程
 
 > 本文整理自项目评审确定的工作要求，是该流程在仓库中的可执行版本。

@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+
 # 帧传输细节：共享内存 slot、`CONSUMING`/pending 与 keyed mutex
 
 > 细节层，对应 [docs/framework/05-frame-transport.md](../../framework/05-frame-transport.md) §2–§3。本文给出可实现的字段布局、状态转换、内存序与同步协议；实现代码与本文不一致时以本文评审更新为准。
