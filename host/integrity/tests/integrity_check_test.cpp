@@ -60,6 +60,7 @@ int main() {
   CHECK(signed_report.decision == Decision::Allow);
 
   CHECK(std::wstring(SignatureStatusName(SignatureStatus::Missing)) == L"missing");
+  { const bool padding = EnableCertPaddingCheckEnabled(); std::printf("EnableCertPaddingCheck=%d\n", (int)padding); }
   std::printf("integrity tests: %d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
 }

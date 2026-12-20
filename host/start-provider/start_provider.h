@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "manifest_store.h"
+#include "integrity_check.h"
 
 namespace cardkit::host::start_provider {
 
@@ -63,5 +64,16 @@ std::wstring BuildProviderCommandLine(const cardkit::host::store::Manifest& mani
 
 // Maps a manifest to StartProviderOptions: exe+args+CLI args, allowed_dirs RX, writable_dirs M, appcontainer_name.
 std::unique_ptr<StartedProvider> StartProviderFromManifest(const cardkit::host::store::Manifest& manifest, const std::wstring& pipe_name, const std::wstring& connect_token, std::wstring* error = nullptr);
+
+// Security path: holds an exclusive-read handle through integrity checks and CreateProcess; evaluates
+// effective trust policy (user config > manifest > default warn) and asks prompt only for Decision::Warn.
+std::unique_ptr<StartedProvider> StartProviderFromManifestChecked(
+    const cardkit::host::store::Manifest& manifest,
+    const std::wstring& pipe_name,
+    const std::wstring& connect_token,
+    const cardkit::host::store::UserConfig& user_config,
+    const cardkit::host::integrity::IntegrityPrompt& prompt,
+    std::wstring* error = nullptr,
+    cardkit::host::integrity::IntegrityReport* out_report = nullptr);
 
 }  // namespace cardkit::host::start_provider

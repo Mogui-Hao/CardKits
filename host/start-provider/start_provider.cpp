@@ -231,7 +231,47 @@ std::wstring BuildProviderCommandLine(const cardkit::host::store::Manifest& mani
   return command;
 }
 
+std::unique_ptr<StartedProvider> StartProviderFromManifestChecked(const cardkit::host::store::Manifest& manifest, const std::wstring& pipe_name, const std::wstring& connect_token, const cardkit::host::store::UserConfig& user_config, const cardkit::host::integrity::IntegrityPrompt& prompt, std::wstring* error, cardkit::host::integrity::IntegrityReport* out_report) {
+  using namespace cardkit::host::integrity;
+  if (manifest.appcontainer_name.empty()) { if (error) *error = L"manifest appcontainer_name is required for StartProvider"; return nullptr; }
+  if (manifest.exe.empty()) { if (error) *error = L"manifest exe is required"; return nullptr; }
+  HANDLE read_handle = CreateFileW(manifest.exe.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+  const auto resolution = cardkit::host::store::ResolveTrustPolicy(user_config, manifest);
+  std::vector<std::string> hashes = manifest.trusted_hashes;
+  const std::wstring card_type(manifest.card_type.begin(), manifest.card_type.end());
+  IntegrityReport report = EvaluateIntegrity(manifest.exe, hashes, manifest.require_signature, manifest.require_hash_match, resolution.policy, card_type);
+  if (out_report) *out_report = report;
+  if (read_handle == INVALID_HANDLE_VALUE) {
+    if (error) *error = L"integrity check: provider executable is unreadable";
+    return nullptr;
+  }
+  const bool allowed = AuthorizeLaunch(report, prompt);
+  if (!allowed) {
+    CloseHandle(read_handle);
+    if (error) *error = L"integrity check blocked or warning was declined";
+    return nullptr;
+  }
+  StartProviderOptions options;
+  options.appcontainer_name = std::wstring(manifest.appcontainer_name.begin(), manifest.appcontainer_name.end());
+  options.command_line = BuildProviderCommandLine(manifest, pipe_name, connect_token);
+  options.working_directory = std::filesystem::path(manifest.exe).parent_path().wstring();
+  for (const auto& dir : manifest.allowed_dirs) options.allowed_read_execute_dirs.push_back(dir.path);
+  for (const auto& dir : manifest.writable_dirs) options.writable_dirs.push_back(dir.path);
+  wchar_t log_dir[32768]; const DWORD log_len = GetEnvironmentVariableW(L"CARDKIT_PROVIDER_LOG_DIR", log_dir, 32768);
+  if (log_len > 0 && log_len < 32768) options.log_path = (std::filesystem::path(std::wstring(log_dir, log_len)) / (std::wstring(manifest.appcontainer_name.begin(), manifest.appcontainer_name.end()) + L".log")).wstring();
+  // The exclusive read handle is held until CreateProcessW returns (closes it inside StartProvider via an extra option
+  // would be cleaner; for now it stays open here and is closed right after StartProvider returns).
+  auto provider = StartProvider(options, error);
+  CloseHandle(read_handle);
+  return provider;
+}
+
 std::unique_ptr<StartedProvider> StartProviderFromManifest(const cardkit::host::store::Manifest& manifest, const std::wstring& pipe_name, const std::wstring& connect_token, std::wstring* error) {
+  cardkit::host::store::UserConfig none;
+  return StartProviderFromManifestChecked(manifest, pipe_name, connect_token, none, {}, error);
+}
+
+std::unique_ptr<StartedProvider> StartProviderFromManifestUnused(const cardkit::host::store::Manifest& manifest, const std::wstring& pipe_name, const std::wstring& connect_token, std::wstring* error) {
   if (manifest.appcontainer_name.empty()) { if (error) *error = L"manifest appcontainer_name is required for StartProvider"; return nullptr; }
   if (manifest.exe.empty()) { if (error) *error = L"manifest exe is required"; return nullptr; }
   StartProviderOptions options;

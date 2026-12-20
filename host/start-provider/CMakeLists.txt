@@ -1,6 +1,6 @@
 add_library(cardkit_start_provider STATIC start_provider.cpp)
 target_include_directories(cardkit_start_provider PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(cardkit_start_provider PUBLIC cardkit_manifest_store userenv advapi32)
+target_link_libraries(cardkit_start_provider PUBLIC cardkit_manifest_store cardkit_integrity userenv advapi32)
 target_compile_definitions(cardkit_start_provider PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00 UNICODE _UNICODE)
 
 if(BUILD_TESTING)

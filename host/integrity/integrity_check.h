@@ -27,6 +27,7 @@ struct IntegrityReport {
   bool hash_provided = false;   // trusted_hashes was non-empty
   bool hash_match = false;
   std::wstring sha256_hex;
+  bool cert_padding_check_enabled = false;
   std::string policy;           // effective policy: dev | warn | strict
   std::vector<IntegrityFinding> findings;
   Decision decision = Decision::Block;
@@ -35,6 +36,9 @@ struct IntegrityReport {
 };
 
 const wchar_t* SignatureStatusName(SignatureStatus status) noexcept;
+
+// Reads HKLM EnableCertPaddingCheck (both WOW6432Node and normal views); missing/0 means disabled (CVE-2013-3900 hint).
+bool EnableCertPaddingCheckEnabled() noexcept;
 
 // Runs read/PE/Authenticode/SHA-256 checks (read-only) and evaluates the effective policy.
 IntegrityReport EvaluateIntegrity(const std::wstring& file_path,
