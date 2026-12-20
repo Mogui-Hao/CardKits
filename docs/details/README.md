@@ -4,7 +4,7 @@
 
 - `host/`：Host 各模块细节。**已写**：[compositor-dcomp.md](host/compositor-dcomp.md)、[permissions-appcontainer.md](host/permissions-appcontainer.md)、[provider-integrity.md](host/provider-integrity.md)；待补：ipc-iocp、input-hitmap、layout-grid、desktop-icons、scheduler-timers、provider-lifecycle、resize、storage…
 - `sdk/`：C ABI 导出清单与约定、canvas-pillow、canvas-d2d、pybind11-binding、frame-writer…（待补）
-- `protocol/`：**已写** [frame-transport.md](protocol/frame-transport.md)（共享内存 slot/CONSUMING/pending/keyed mutex）；待补 messages（字段表）、versioning（版本矩阵）。
+- `protocol/`：**已写** [frame-transport.md](protocol/frame-transport.md)（共享内存 slot/CONSUMING/pending/keyed mutex）、[messages.md](protocol/messages.md)（字段表 + 编解码构建/测试）；待补 versioning（版本矩阵）。
 - `algorithms/`：frame-merge、fps-tiering、dpi-conversion、icon-collision…（待补）
 
 **规则**：代码目录里的每个模块在本目录必须有对应文档才能提交；尚未实现的模块先在此登记占位，实现时补全并由 PR 评审。
