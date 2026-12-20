@@ -38,7 +38,7 @@
 | Provider 伪报身份（Hello 自报 pid/完整性） | **不信 Hello**：`GetNamedPipeClientProcessId` → `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` → `OpenProcessToken` → `TokenIsAppContainer` / `TokenAppContainerSid` / `TokenIntegrityLevel` 对 manifest/预期校验；不一致立即断开。 |
 | Provider 伪造/转交共享对象 | Host 创建所有 surface 并主动 `DuplicateHandle` 给 Provider；Host 不接受 Provider 传来的句柄/对象名；打开资源前校验。 |
 | Provider 越权动作（开应用、改状态、弹菜单） | 所有 `ActionRequest` 经 Host Policy 校验、限流、审计后执行；KV 上限 64KB/实例；`OPEN_MENU` 由 Host 的受控 OverlayWindow 显示并管焦点/关闭。 |
-| Provider 创建窗口/抢焦点/遮挡桌面 | 契约禁止；**AppContainer 不自动阻止窗口创建（Spike 2）**。V1 三层：私有桌面（窗口不可见）+ Default 桌面 DACL 拒绝 `DESKTOP_CREATEWINDOW` + WinEventHook 审计（Spike 4 验证，§5）。MVP 仅架构契约 + 已知风险披露。 |
+| Provider 创建窗口/抢焦点/遮挡桌面 | 契约禁止；**AppContainer 不自动阻止窗口创建（Spike 2）**。V1 最终模型（§5）：**AppContainer 阻止 `OpenDesktop("Default")` + per-Provider 私有桌面为主防线**；Default 桌面 DACL Deny `DESKTOP_CREATEWINDOW` 为冗余纵深防御；`EnumDesktopWindows(hDesk, ...)` 主动查询审计（不用 WinEventHook）。MVP 仅架构契约 + 已知风险披露。 |
 | Provider 崩溃/忙碌拖垮 Host | 独立进程；Job Object `KILL_ON_JOB_CLOSE` + 可选内存/CPU 限额；心跳失联/pipe 断开检测；异步回调与响应看门狗（只告警）；Host 内置占位卡片。 |
 | Provider 恶意刷消息/超大消息 | 控制消息 1MB 上限，超限断开；控制消息限流/背压；每 Provider 一条 pipe 隔离；`OPEN_MENU` 等动作限流。 |
 | Provider 直接联网/读文件 | **MVP 起 AppContainer 强制**：无 capability 不能联网；只能访问 manifest 的 `allowed_dirs`（RX）/`writable_dirs`（M）；联网需 V1 的 Host 代理（`REQUEST_NETWORK`，capability + 用户授权 + 审计）。 |
@@ -85,26 +85,33 @@ flowchart TB
 - **频率限制**：同一 Provider 60 秒内拒绝/继续超过 3 次 → 暂停并提示“请检查配置”。
 - **警告 UI 工程化（MVP 就要做）**：内容具体（失败原因/manifest 期望值/实际值/文件路径/签名状态/可能原因）；**默认焦点在“取消”**；无“永不再提示”；“仅本次继续”不持久化；持久化只能走“信任此版本并更新 manifest”（二次确认/输入确认）；高风险继续需输入卡片类型名；**任何一次“继续”都写审计日志**（时间、Provider、失败类型、用户、签名状态、哈希对比）。
 
-## 5. 窗口边界：私有桌面 + DACL + 审计（V1 方案，Spike 4 已验证）
+## 5. 窗口边界：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计（V1 最终形态）
 
 **目标从“物理禁止创建窗口”改为“Provider 窗口不产生用户可见效果”**：AppContainer 无法阻止 `CreateWindowExW`（Spike 2），Job Object 不提供窗口限制，API Hook 易绕过；私有桌面可让窗口存在但用户看不到、不抢焦点、不进任务栏/Alt-Tab。
 
+| 层 | 作用 | 性质 |
+| --- | --- | --- |
+| **AppContainer 阻止 `OpenDesktop("Default")`** | 逃逸路径被 OS 拒绝（Spike 4：err=5） | **主防线（OS 强制）** |
+| **私有桌面（per-Provider，V1）** | Provider 窗口可创建但用户不可见；需给 AppContainer SID 授 `DESKTOP_ALL_ACCESS` | **主防线（隔离）** |
+| **Default 桌面 DACL Deny `DESKTOP_CREATEWINDOW`** | 若未来 Windows 行为变化的兜底；Spike 4 中已成功设置/恢复但未被实际触发 | **纵深防御（冗余）** |
+| **`EnumDesktopWindows(hDesk, ...)` 审计** | 事后发现异常窗口（启动后 10 秒、崩溃前、每 60 秒各查一次） | **审计（不主强制）** |
+
 ```mermaid
 flowchart TB
-    H["Host"] --> D["第一道：私有桌面<br/>CreateDesktopW(\"CardKit.Private\", ...)<br/>STARTUPINFO.lpDesktop = 私有桌面"]
-    H --> A["第二道：Default 桌面 DACL<br/>对该 AppContainer SID Deny DESKTOP_CREATEWINDOW<br/>（安装时一次性配置）"]
-    H --> W["第三道：WinEventHook(EVENT_OBJECT_CREATE) 审计<br/>仅审计，不是主强制"]
+    OS["AppContainer 阻止 OpenDesktop(Default)（err=5）<br/>主防线（OS 强制）"] --> H["Host"]
+    H --> D["per-Provider 私有桌面<br/>CreateDesktopW(每 Provider 一个)；STARTUPINFO.lpDesktop<br/>给 AppContainer SID 授 DESKTOP_ALL_ACCESS"]
+    H --> A["Default 桌面 DACL Deny DESKTOP_CREATEWINDOW<br/>纵深防御（冗余兜底）"]
+    H --> E["EnumDesktopWindows(hDesk, ...) 审计<br/>启动后 10s / 崩溃前 / 每 60s"]
     D --> P["Provider 窗口在私有桌面：用户不可见"]
-    W --> L["发现 Default 桌面窗口：终止 + 告警"]
 ```
 
-- **第一道（主）**：`CreateDesktopW(L"CardKit.Private", ..., GENERIC_ALL, nullptr)`，`STARTUPINFO.lpDesktop = L"CardKit.Private"`，Provider 以 AppContainer + 私有桌面启动；其窗口、焦点、任务栏、Alt-Tab 均不涉及默认桌面。Host 可用 `EnumDesktopWindows(hDesk, ...)` 审计私有桌面窗口。
-- **第二道**：对 Default 桌面 DACL 给该 AppContainer SID 添加 **Deny `DESKTOP_CREATEWINDOW`**。桌面 DACL 与 AppContainer capability 是两回事；一次性配置。Spike 4 中 Provider 的 `OpenDesktop("Default")` 已被 AppContainer 拒（err=5），未能实际触发 DACL 路径；Host 对该 DACL 的设置/恢复均成功（err=0），保留作纵深防御。
-- **第三道（审计）**：`SetWinEventHook(EVENT_OBJECT_CREATE, ...)` 监听；发现 Provider PID 创建窗口 → 私有桌面正常 / Default 桌面 → 终止并告警。**WINEVENT_OUTOFCONTEXT 走消息队列、事件可能延迟、系统派发有限速**，所以 WinEventHook 永远只是审计，不是主强制。
+- **主防线 1（OS 强制）**：未打包 AppContainer 进程调用 `OpenDesktopW("Default", ...)` 直接被拒（Spike 4 实测 `handle=NULL, err=5`；GENERIC_ALL 与具体权限均失败），`SetThreadDesktop` 拿不到句柄。这比设计预期更强，不需要 DACL 拒绝来充当主防线。
+- **主防线 2（隔离，per-Provider）**：V1 每个 Provider 一个独立私有桌面（如 `CreateDesktopW(name)`，按 Provider/SID/会话唯一命名），`STARTUPINFO.lpDesktop` 指向它；**必须给该 AppContainer SID 授 `DESKTOP_ALL_ACCESS`（0x000F01FF）**，否则 Provider 在私有桌面无法创建/使用窗口；私有桌面窗口对默认用户不可见（Spike 4：默认桌面 `FindWindowW` 为 NULL、截图无洋红；`EnumDesktopWindows(hDesk)` 可找到）。Host 持有 `HDESK`，Provider 退出/卸载时 `CloseDesktop`。
+- **DACL 冗余**：仍可为 Default 桌面加对该 SID 的 Deny `DESKTOP_CREATEWINDOW`，仅作“未来 Windows 行为变化”的兜底；**不要为了触发它而人为削弱隔离**（Spike 4 中 `OpenDesktop` 已拒绝，DACL 设置/恢复成功但未被触发）。
+- **审计（不主强制，V1 不用 WinEventHook）**：V1 用 `EnumDesktopWindows(hDesk, ...)` 主动查询，在**卡片启动后 10 秒、卡片崩溃前、每 60 秒**各跑一次（成本几乎为零）；与预期窗口/进程归属比对，异常则记审计日志并按策略终止/告警。`EnumDesktopWindows` 不是实时阻止机制；事件驱动的 `WinEventHook` 因 out-of-context 消息泵/派发限速/丢事件复杂且不可靠，**V1 从设计中移除**；若未来确认需要实时审计再作为补充审计源。
+- **MVP 阶段**：不做私有桌面/DACL；Provider 不创建窗口是架构契约（开发者遵守）+ 完整性检查已足够验证；V1 用 per-Provider 私有桌面强制执行。
 
-**Spike 4 结果（2026-12-20，通过；见 [记录](../spikes/private-desktop.md)）**：① 私有桌面 + AppContainer 下 `CreateWindowExW` + `ShowWindow` 成功（`IsWindowVisible=1`，需 Host 给 SID 授 `DESKTOP_ALL_ACCESS`）；② 默认桌面 `FindWindowW` 找不到该窗口，截图中心 RGB 非洋红（不可见）；③ Provider `OpenDesktopW("Default", GENERIC_ALL/具体权限)` 均被拒 err=5，`SetThreadDesktop` 无句柄可用，桌面保持私有；④ Host 成功用 `SetSecurityInfo` 加 Deny `DESKTOP_CREATEWINDOW`（err=0）并恢复旧 DACL（err=0），但因第③步已拒绝，DACL 路径**未被实际触发**（未为测试人为放权）；⑤ Host `EnumDesktopWindows(hDesk, ...)` 找到私有窗口并核对 PID 成功。**结论**：私有桌面为主防线成立；DACL 作为纵深防御保留；WinEventHook 审计未在本 spike 实现（以 EnumDesktopWindows 审计验证），正式 V1 补做。MVP 阶段仍为架构契约。
-
-MVP 阶段：Provider 不创建窗口是**架构契约**（开发者遵守）；V1 由私有桌面强制执行。
+**Spike 4 结果（2026-12-20，通过；见 [记录](../spikes/private-desktop.md)）**：① 私有桌面 + AppContainer 下 `CreateWindowExW` + `ShowWindow` 成功（`IsWindowVisible=1`，需 Host 给 SID 授 `DESKTOP_ALL_ACCESS`）；② 默认桌面 `FindWindowW` 找不到该窗口，截图中心 RGB 非洋红；③ Provider `OpenDesktopW("Default", GENERIC_ALL/具体权限)` 均被拒 err=5，`SetThreadDesktop` 无句柄可用，桌面保持私有；④ Host 成功用 `SetSecurityInfo` 加 Deny `DESKTOP_CREATEWINDOW`（err=0）并恢复旧 DACL（err=0），未被实际触发；⑤ Host `EnumDesktopWindows(hDesk, ...)` 找到私有窗口并核对 PID 成功。
 
 ## 6. 连接与表面所有权（强制不变量）
 
@@ -137,7 +144,7 @@ flowchart TB
 - Host 主动传句柄；不接受 Provider 传来的句柄/对象名；校验传回的数据形状/大小/范围。
 - 所有 Action 经 Host 执行并审计；`OPEN_APP`/`OPEN_MENU` 等限流；KV ≤64KB/实例；状态文件原子写。
 - Job Object：`KILL_ON_JOB_CLOSE`、内存/CPU 限额/看门狗。
-- 窗口：V1 私有桌面（主）+ Default 桌面 DACL 拒绝 + WinEventHook 审计；MVP 架构契约并披露风险。
+- 窗口：V1 AppContainer 阻止 `OpenDesktop("Default")` + per-Provider 私有桌面为主防线；Default 桌面 DACL 为冗余；`EnumDesktopWindows(hDesk, ...)` 审计（启动后 10s/崩溃前/每 60s），**不用 WinEventHook**；MVP 架构契约并披露风险。
 - AppContainer：默认无网络/无文件 capability；只读 `allowed_dirs`、只写 `writable_dirs`；联网走 Host 代理（V1）。
 
 ## 9. 免责声明与范围

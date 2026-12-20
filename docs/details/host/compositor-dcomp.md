@@ -92,7 +92,7 @@ $$
 
 - Spike 1 实测：256×256 三帧（蓝/绿/红）→ Host 读回 BGRA 正确 → `IDCompositionSurface` 路径 → GDI 屏幕截图中心 RGB=(204,51,51)；`SetContent(sharedTex)` 与 `SetContent(localTex)` 均 `0x80070057`。
 - **Spike 3（待跑，不阻塞 MVP）**：若 `DCompositionCreateSurfaceHandle` + `CreateSurfaceFromHandle` 的共享 composition surface 通过，V1 可改走零拷贝路径；本文件届时更新 V1 章节。MVP 继续使用本拷贝路径。
-- 已验证的可视化证据：[Spike 1 截图](../../spikes/artifacts/appcontainer-d3d11/spike_d3d11_screenshot.png)。
+- 可视化证据（截图属测试产物，不入库）：本地运行 Spike 1 脚本可在 build 目录重新生成截图。
 
 ## 6. 实现核对清单
 

@@ -1,6 +1,6 @@
 # 09 · 关键决策记录（ADR）
 
-> 层级：**框架层**。每条 ADR 记录背景、决策与后果；新决策追加在末尾，已有决策变更时追加新条目并在旧条目注明被取代。详细权衡见 [桌面卡片库设计思路.md](../../桌面卡片库设计思路.md) 与 [问题答复 2026-12-20.md](<../../Q&A/问题答复_2026-12-20-1.md>)。
+> 层级：**框架层**。每条 ADR 记录背景、决策与后果；新决策追加在末尾，已有决策变更时追加新条目并在旧条目注明被取代。详细权衡见 [桌面卡片库设计思路.md](../../桌面卡片库设计思路.md) 与本文件其他 ADR。
 
 ---
 
@@ -116,15 +116,16 @@
 - **证据**：[docs/spikes/appcontainer-d3d11.md](../spikes/appcontainer-d3d11.md)：AppContainer 内 D3D11 设备 + Host 共享纹理 + `DuplicateHandle` + `OpenSharedResource1` + keyed mutex 三帧读回通过；`SetContent(sharedTex)` 与 `SetContent(localTex)` 均 E_INVALIDARG；经 `IDCompositionSurface` 路径后屏幕截图中心像素 `RGB=(204,51,51)` 与第 3 帧一致。
 - **后果**：设计文档 §8.1/§8.3/§12.4/§12.6/§14/§17.4 与框架 01/05 已改；API 细节（`IDXGIResource1::CreateSharedHandle`、`ID3D11Device1::OpenSharedResource1`）已写入 §17.2。后续可另立 spike 评估 `DCompositionCreateSurfaceHandle`/共享 composition surface 或 `IDXGISwapChain1` 能否减少拷贝。
 - **第二轮评审更新（2026-12-20）**：评审不接受在未排除更优 API 前就定拷贝——**追加 Spike 3** 验证 `DCompositionCreateSurfaceHandle` + `DuplicateHandle` + `CreateSurfaceFromHandle` 的共享 composition surface 零拷贝路径（Provider 无窗口 DComp 设备、`BeginDraw` 返回纹理直接渲染、`EndDraw` → Host `SetContent(surface)` + `Commit`、同步语义、读回验证）。**若通过**：V1 走零拷贝，`IDCompositionSurface` 拷贝降为 fallback；**若失败**：V1 接受拷贝，但必须写明已测零拷贝路径及失败原因。**Spike 3 结果（2026-12-20）：失败**——`CreateSurfaceFromHandle` 返回的是给 `SetContent` 用的不透明包装对象，Host 与 Provider 对其 `QueryInterface(IDCompositionSurface)` 均为 `0x80004002 E_NOINTERFACE`，无法 `BeginDraw`（[记录](../spikes/dcomp-shared-surface.md)）。按失败分支：**V1 走已验证的 `IDCompositionSurface` 拷贝路径**；`Presentation.h` 的 `IPresentationManager` 为未验证后续。**Spike 3 不阻塞 MVP**，MVP 仍走已验证的拷贝路径。
+- **第三轮评审确认（2026-12-20）**：V1 固定走 `IDCompositionSurface` 拷贝（Spike 1 已验证）；**V1 不追 `Presentation.h`/`IPresentationManager`**（拷贝成本在 MVP/V1 规模下不构成瓶颈；复杂度与问题不匹配）。`Presentation.h` 路径见 ADR-018 待评估项，V1 不追，等 V1 实测性能数据后再决定是否开 spike。文案不使用“全程零拷贝”，准确表述为“Provider→Host 零拷贝（共享纹理），Host→DComp 一次 GPU 拷贝”（MVP 无共享纹理零拷贝）。
 
 ## ADR-019 · AppContainer 不禁止窗口创建：无窗口契约需 Host 强制（Spike 2，2026-12-20）
 
 - **背景**：原设计/问答认为 AppContainer 下 `CreateWindowExW` 会被 OS 拒（“物理上无法创建窗口”），并据此把“Provider 无窗口”当成 AppContainer 的强制结果。Spike 2 在一个 `TokenIsAppContainer=1`、`CapabilityCount=0` 的 Python 子进程中实测：`CreateWindowExW` 成功（`last_error=0`）、`ShowWindow` 后 `IsWindowVisible=true`，Host `FindWindowW` 找到同一 pid 的可见窗口。
 - **决策**：修正安全表述——AppContainer 强制的是文件/网络等默认拒绝（Spike 2：未授权写用户 Temp / 读 `NTUSER.DAT` 被拒，无 capability 网络 WSAEACCES 10013）；**窗口创建必须由 Host 额外策略强制**；V1 采用对所有 Provider（含 AppContainer）按 PID 的 `EnumWindows`/`FindWindow` 扫描，发现本进程窗口即终止（待实现/验证）；私有桌面/窗口站等更强方案另评估。
 - **同时确认**：最小 Python 3.13.12（212.9MB，含 stdlib、DLLs、Pillow，排除其他 site-packages）+ Pillow 12.2 + `C:\Windows\Fonts\arial.ttf` 能在 AppContainer 内运行并渲染 PNG；所需授权：运行时目录授 SID `FILE_READ_EXECUTE`（递归）、可写输出目录授 Modify；系统字体无需额外授权。
-- **证据**：[docs/spikes/appcontainer-python.md](../spikes/appcontainer-python.md)、[result.json](../spikes/artifacts/appcontainer-python/result.json)、[Host 日志](../spikes/artifacts/appcontainer-python/host-run.log)。
+- **证据**：[docs/spikes/appcontainer-python.md](../spikes/appcontainer-python.md)（原始日志/截图属测试产物，不入库）。
 - **后果**：设计文档 §5.2/§11.1/§11.3/§11.5/§14 与框架 07 已改；安全模型不再把“无窗口”归因于 AppContainer，而列为 V1 待实现的 Host 策略；窗口扫描对普通进程与 AppContainer 一视同仁。
-- **第二轮评审更新（2026-12-20）**：放弃“WinEventHook 主强制 / PID 窗口扫描为主”的方案，目标改为**“Provider 窗口不产生用户可见效果”**，V1 采用三层：①**私有桌面**（`CreateDesktopW("CardKit.Private")` + `STARTUPINFO.lpDesktop`，窗口用户不可见，为主防线）；②**Default 桌面 DACL** 对该 AppContainer SID Deny `DESKTOP_CREATEWINDOW`（安装时一次性，检验 `SetThreadDesktop` 绕过）；③**WinEventHook（EVENT_OBJECT_CREATE）仅作审计**（不主强制，原因见 07-security §5）。**Spike 4 结果（2026-12-20）**：私有桌面 `CreateWindowExW`/`ShowWindow` 成功且默认桌面不可见（FindWindow NULL、截图非洋红），`EnumDesktopWindows(hDesk)` 审计成功；Provider `OpenDesktop("Default")` 被拒 err=5，`SetThreadDesktop` 未取得句柄；Host 成功添加/恢复 Default 桌面 Deny `DESKTOP_CREATEWINDOW`，但因打开已被拒，DACL 路径未实际触发；WinEventHook 未实现（以 EnumDesktopWindows 审计代替验证）。**V1 采用：私有桌面主防线（已验证）+ Default DACL 纵深防御（已设置、未触发）+ WinEventHook/EnumDesktopWindows 审计（WinEventHook 待实现）**。MVP 阶段 Provider 不创建窗口是架构契约，V1 强制执行。详见 [private-desktop.md](../spikes/private-desktop.md)。
+- **第二轮评审更新（2026-12-20）**：放弃“WinEventHook 主强制 / PID 窗口扫描为主”的方案，目标改为**“Provider 窗口不产生用户可见效果”**，V1 采用三层：①**私有桌面**（`CreateDesktopW("CardKit.Private")` + `STARTUPINFO.lpDesktop`，窗口用户不可见，为主防线）；②**Default 桌面 DACL** 对该 AppContainer SID Deny `DESKTOP_CREATEWINDOW`（安装时一次性，检验 `SetThreadDesktop` 绕过）；③**WinEventHook（EVENT_OBJECT_CREATE）仅作审计**（不主强制，原因见 07-security §5）。**Spike 4 结果（2026-12-20）**：私有桌面 `CreateWindowExW`/`ShowWindow` 成功且默认桌面不可见（FindWindow NULL、截图非洋红），`EnumDesktopWindows(hDesk)` 审计成功；Provider `OpenDesktop("Default")` 被拒 err=5，`SetThreadDesktop` 未取得句柄；Host 成功添加/恢复 Default 桌面 Deny `DESKTOP_CREATEWINDOW`，但因打开已被拒，DACL 路径未实际触发；WinEventHook 未实现（以 EnumDesktopWindows 审计代替验证）。**第三轮评审最终形态（见 ADR-022）**：AppContainer 阻止 `OpenDesktop("Default")`（err=5）+ **per-Provider 私有桌面**（主防线）+ Default DACL 冗余（未实际触发）+ **`EnumDesktopWindows(hDesk, ...)` 审计**（启动后 10s / 崩溃前 / 每 60s）；**不用 WinEventHook**。MVP 阶段 Provider 不创建窗口是架构契约，V1 强制执行。详见 [private-desktop.md](../spikes/private-desktop.md)。
 
 ## ADR-020 · 启动前完整性检查 + 分层警告策略（2026-12-20 第二轮评审）
 
@@ -138,6 +139,14 @@
 ## ADR-021 · MVP 起直接使用 AppContainer（宽松配置），不迁就普通进程（2026-12-20 第二轮评审）
 
 - **背景**：Spike 1/2 证明 AppContainer + D3D11 共享纹理 + Python + Pillow 可行；若 MVP 先用普通进程、V1 再迁 AppContainer，SDK 启动接口、manifest、Python 分发、诊断工具都会分散改动，且“Provider 能访问系统 Python”会在 MVP 代码中扎根。
-- **决策**：**MVP 起所有 Provider 进 AppContainer**（宽松 `allowed_dirs`/`writable_dirs` 配置），与 V1 同一启动代码路径（SDK `StartProvider(manifest)`：profile 创建 + ACL 自动化 + `CreateProcess` + Job Object）。MVP manifest 的 `allowed_dirs` 可列开发目录 + 系统 Python 目录（`D:\Python\Python313`）；`writable_dirs` 列状态目录；V1 收紧到 `python-mini` + Provider 私有资产。新增 manifest 字段：`allowed_dirs`、`writable_dirs`、`trust_policy`、`trusted_hashes`、`require_signature`、`require_hash_match`。
-- **配套**：MVP 同时上线启动前完整性检查（ADR-020，`dev` 策略 + 自签名证书 + 工程化警告 UI）；窗口强制（私有桌面等）不在 MVP，仍为架构契约，V1 由 Spike 4 验证通过后启用（私有桌面；WinEventHook 待实现）；Spike 3（DComp 零拷贝）已失败 → V1 走拷贝；Spike 4（私有桌面）已通过 → V1 私有桌面主防线，Default DACL 纵深防御（未实际触发），WinEventHook 审计待实现。
+- **决策**：**MVP 起所有 Provider 进 AppContainer**（宽松 `allowed_dirs`/`writable_dirs` 配置），与 V1 同一启动代码路径（SDK `StartProvider(manifest)`：profile 创建 + ACL 自动化 + `CreateProcess` + Job Object）。MVP manifest 的 `allowed_dirs` 可列开发目录 + 系统 Python 目录（如 `<python-runtime-dir>`，实际值由安装/配置提供）；`writable_dirs` 列状态目录；V1 收紧到 `python-mini` + Provider 私有资产。新增 manifest 字段：`allowed_dirs`、`writable_dirs`、`trust_policy`、`trusted_hashes`、`require_signature`、`require_hash_match`。
+- **配套**：MVP 同时上线启动前完整性检查（ADR-020，`dev` 策略 + 自签名证书 + 工程化警告 UI）；窗口强制（私有桌面等）不在 MVP，仍为架构契约，V1 由 Spike 4 验证通过后启用（per-Provider 私有桌面；审计用 EnumDesktopWindows，不用 WinEventHook，见 ADR-022）；Spike 3 已失败 → V1 走 `IDCompositionSurface` 拷贝；Spike 4 已通过 → V1 AppContainer 阻止 OpenDesktop + per-Provider 私有桌面主防线，Default DACL 冗余（未实际触发）。
 - **后果**：取代 ADR-004 的“MVP 普通进程”部分；更新 00/02/03/07、manifest 格式与 [permissions-appcontainer.md](../details/host/permissions-appcontainer.md)；`.venv`/venv 之外 Python 目录都通过 ACL 显式授权，不能再假设 Provider 可直接访问全局 Python。
+
+
+## ADR-022 · 窗口拦截最终形态：AppContainer 阻止 OpenDesktop + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计（2026-12-20 第三轮评审）
+
+- **背景**：Spike 4 实测 AppContainer Provider 在私有桌面可创建/显示窗口，但默认桌面不可见；`OpenDesktop("Default")` 被 OS 拒 err=5（比预期更强）；私有桌面需给 AppContainer SID 授 `DESKTOP_ALL_ACCESS`；WinEventHook 作为审计复杂且不可靠。
+- **决策**：V1 窗口边界最终形态 = ① **AppContainer 阻止 `OpenDesktop("Default")`**（主防线，OS 强制）+ ② **per-Provider 私有桌面**（主防线，隔离；每 Provider 独立桌面，Host 持有 HDESK，SID 授 `DESKTOP_ALL_ACCESS`）+ ③ **Default 桌面 DACL Deny `DESKTOP_CREATEWINDOW`**（纵深防御/冗余，不为主防线；不人为削弱隔离去触发）+ ④ **`EnumDesktopWindows(hDesk, ...)` 审计**（启动后 10 秒、崩溃前、每 60 秒；只做事后异常发现）。**V1 不用 WinEventHook**（out-of-context 消息泵/限速/丢事件、复杂度高；未来需要实时审计再作补充源）。
+- **后果**：更新 07-security §5、permissions-appcontainer、private-desktop 记录；MVP 不做私有桌面/DACL（仅架构契约）；V1 启用 per-Provider 私有桌面；DACL 设置失败记录告警，不静默。
+

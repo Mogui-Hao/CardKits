@@ -98,7 +98,7 @@ static int RunProvider() {
     hr = dev->QueryInterface(IID_PPV_ARGS(&dxgiDev));
     if (!CheckHr("Provider[3] QI IDXGIDevice", hr)) return 5;
 
-    // Test the Q&A's "DCompositionCreateDevice(nullptr, ...)" claim, then use the proper DXGI-device form.
+    // Test the review's "DCompositionCreateDevice(nullptr, ...)" claim, then use the proper DXGI-device form.
     IDCompositionDevice* nullDcomp = nullptr;
     HRESULT nullHr = DCompositionCreateDevice(nullptr, IID_PPV_ARGS(&nullDcomp));
     Log("Provider[3]: DCompositionCreateDevice(nullptr) hr=0x%08X\n", (unsigned)nullHr);

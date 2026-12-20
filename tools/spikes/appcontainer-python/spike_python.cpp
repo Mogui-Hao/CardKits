@@ -121,7 +121,7 @@ static bool BuildMiniPython(const std::wstring& fullPythonHome, const std::wstri
 
 int wmain(int argc, wchar_t** argv) {
     std::wstring pythonExe, scriptPath, outDir, fontPath;
-    std::wstring fullPythonHome = L"D:\\Python\\Python313";
+    std::wstring fullPythonHome;   // provide via --full-python-home <dir>; no machine-specific default
     for (int i = 1; i < argc; ++i) {
         if (!wcscmp(argv[i], L"--python") && i + 1 < argc) pythonExe = argv[++i];
         else if (!wcscmp(argv[i], L"--script") && i + 1 < argc) scriptPath = argv[++i];

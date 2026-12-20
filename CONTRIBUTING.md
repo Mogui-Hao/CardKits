@@ -1,6 +1,6 @@
 # CardKit 贡献流程
 
-> 本文摘自 [问题答复 2026-12-20.md](<Q&A/问题答复_2026-12-20-1.md>) 第二部分（项目工作要求），是该流程在仓库中的可执行版本；两者不一致时以问答文档为准并回改本文。
+> 本文整理自项目评审确定的工作要求，是该流程在仓库中的可执行版本。
 
 ## A. 框架先行原则
 
@@ -21,8 +21,7 @@
 cardkit/
 ├── README.md                          # 项目总览，指向框架文档
 ├── CONTRIBUTING.md                    # 本文
-├── 桌面卡片库设计思路.md                # 原始设计（已按 Q&A 修订）
-├── Q&A/                               # 问答/决策记录
+├── 桌面卡片库设计思路.md                # 原始设计（已按评审修订）
 ├── docs/
 │   ├── framework/                     # 【框架层】
 │   │   ├── 00-overview.md             # 总览：目标、角色、架构图
@@ -133,3 +132,29 @@ refactor(host): 拆分 compositor 模块
 
 - Spike 分支独立；结果写入 `docs/spikes/<topic>.md`：环境、步骤、原始输出摘要、结论（通过/失败/部分通过）、对 MVP/V1 路线的影响、遗留问题。
 - Spike 代码不直接进 `host/`/`sdk-*` 生产目录；有价值的原型在框架评审通过后按模块重构并补齐细节文档。
+
+## F. 仓库卫生与路径规范（第三轮评审新增，立即生效）
+
+### F.1 与项目无关的对话内容不进入 Git
+
+- 评审问答、需求确认、Spike 讨论记录等**对话内容不是面向最终用户的项目文件**，不得进入仓库（评审纪要保存在仓库目录之外，如 `<workspace>/../CardKit-Notes/`，不随仓库分发）。
+- 合法的入库内容：README、docs、代码、proto、工具/构建脚本、LICENSE 等面向使用者/贡献者/维护者的文件。
+- **不入库**：`Q&A/`（已移出仓库）、`tools/spikes/*/build/`、`artifacts/`、任何 `*.log`、`*.exe`、`*.obj`、`*.pdb`、`*.ilk`、`*.user`、`.vs/`、`*.egg-info/`、`__pycache__/`、`.venv/`。`.gitignore` 必须覆盖这些。
+- Spike 的**源码与 `.md` 记录**可以入库（技术决策的佐证）；构建产物、日志、截图/结果文件不入库（`artifacts/` 已 gitignore）。
+- 检查方法（MVP 首个提交前必做）：`git status --ignored` 与 `git ls-files` 逐项确认入库文件都是“如果别人 clone 这个仓库应该看到”的内容。
+
+### F.2 不硬编码本机路径
+
+- 代码/脚本/manifest 示例/文档中**不得写死**某台机器上的具体路径（如 `D:\...`、`C:\Users\<name>\...`、绝对仓库路径）。
+- 正确做法：环境变量、命令行参数/`param()`、配置文件、相对路径、系统变量（`%LOCALAPPDATA%`、`%PROGRAMDATA%`、`%USERPROFILE%`、`%SystemRoot%`）；或运行时 API（`SHGetKnownFolderPath`、`GetModuleFileName`、`GetEnvironmentVariable`）。
+- 文档与 manifest 示例用符号化占位：`<repo-root>/samples/weather/assets`、`<python-runtime-dir>`、`%LOCALAPPDATA%\CardKit\providers\{card_type}.json`，并说明实际值由安装/配置提供。
+- Spike 脚本优先参数化：`param([string]$Compiler = $env:MINGW_GXX)` / `$env:CARDKIT_SPIKE_PYTHON_HOME`，默认 `g++` 走 PATH；文档说明需设置的环境变量。Spike 记录中的测试环境细节可以保留，但必须标注“路径为当时测试环境，复现请按本机调整”，且不得出现在可执行脚本/代码的默认值里。
+- 例外：同一 OS 版本上固定不变的系统路径（`%SystemRoot%\Fonts`、`%LOCALAPPDATA%`、`\\.\pipe\...` 等）合法。
+- 检查方法（每个 MVP 提交前 grep）：
+
+```text
+git grep -n -E "D:\\\\|C:\\\\Users\\\\" -- ':!*.md' ':!*.txt' ':!*.log'
+```
+
+命中的行逐项确认：合理系统路径放行；本机路径改为参数化。文档里的命中同理处理。
+

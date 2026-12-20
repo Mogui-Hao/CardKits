@@ -1,27 +1,27 @@
-# build outputs
+# build outputs / local artifacts
 build/
 out/
 spike-build/
+artifacts/
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.exp
+*.lib
 *.user
 *.suo
+*.log
 .vs/
 .idea/
+Thumbs.db
+.DS_Store
 # python
 __pycache__/
 *.pyc
 .venv/
 *.egg-info/
 dist/
-# compiled
-*.pdb
-*.ilk
-*.obj
-*.exp
-*.lib
-# misc
-*.log
-Thumbs.db
-.DS_Store
-
-# keep spike evidence logs (ignored by *.log otherwise)
-!docs/spikes/artifacts/**/*.log
+# conversation notes are kept outside the repo; never commit them
+Q&A/

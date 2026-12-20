@@ -4,17 +4,17 @@
 - **分支**：`spike/appcontainer-d3d11`
 - **状态**：**完成（结论：共享纹理 + keyed mutex + AppContainer 可行；DComp 直连纹理不可行，改走 Host 的 IDCompositionSurface 路径可行）**
 - **源码**：[tools/spikes/appcontainer-d3d11/spike_d3d11.cpp](../../tools/spikes/appcontainer-d3d11/spike_d3d11.cpp) · [run.ps1](../../tools/spikes/appcontainer-d3d11/run.ps1)
-- **证据**：[截图](artifacts/appcontainer-d3d11/spike_d3d11_screenshot.png) · [Host 日志](artifacts/appcontainer-d3d11/host-run.log) · [Provider 日志](artifacts/appcontainer-d3d11/provider.log)
+- **证据**：原始日志/截图属测试产物，不入库（本地运行脚本可重新生成）；本文 §4.1 保留关键日志摘录。
 
 ## 1. 目的
 
-回答实现前必须知道的问题（见 [问题答复 2026-12-20.md](<../../Q&A/问题答复_2026-12-20-1.md>) 第三部分）：
+回答第一轮评审列出的实现前问题：
 
 1. 未打包 AppContainer 进程能否创建/使用 D3D11 设备，打开 Host 给的共享纹理（`OpenSharedResource1`）并在其上渲染？
 2. Host 创建的共享纹理（`D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX`）能否用 `DuplicateHandle` 交给 AppContainer 进程，并用 `IDXGIKeyedMutex` 跨进程同步？
 3. Host 能否用 DComp 把结果真正显示出来？
 
-> 方向按最终决策：**Host 创建纹理 → `DuplicateHandle` 给 Provider → Provider 只打开并写入**（不采用 Q&A 风险项里“Provider 创建纹理”的旧措辞）。
+> 方向按最终决策：**Host 创建纹理 → `DuplicateHandle` 给 Provider → Provider 只打开并写入**（不采用旧风险项里“Provider 创建纹理”的措辞）。
 
 ## 2. 环境
 
@@ -22,8 +22,8 @@
 | --- | --- |
 | OS | Windows 11，NT 10.0.26200.0 |
 | GPU | NVIDIA GeForce GT 710，驱动 30.0.14.7514 |
-| 编译器 | MinGW-w64 GCC 13.1.0（`D:\cpp\mingw64\bin\g++.exe`，静态链接） |
-| 工具链 | MinGW-w64 GCC 13.1.0 编译运行；另已确认 **VS 2026 + Windows SDK 实际安装于自定义路径 `D:\Windows Kits\10`**（`vcvars64.bat` 可用、`dcomp.h`/`d3d11.h` 存在），MSVC 对 spike 源执行 `/c` 编译成功（`CL_EXIT=0`、`OBJ_OK`） |
+| 编译器 | MinGW-w64 GCC 13.1.0（路径通过 `MINGW_GXX` 或 PATH 提供；测试环境路径不写死） |
+| 工具链 | MinGW-w64 GCC 13.1.0 编译运行；另已确认 **MSVC + Windows SDK（10.0.26100.0 或更高，`KitsRoot10` 指向本机 SDK 根）** 可用，MSVC 对 spike 源执行 `/c` 编译成功（`CL_EXIT=0`、`OBJ_OK`） |
 | 测试程序 | 单个 exe，两种模式：Host（默认）/ Provider（`--provider`，由 Host 以 AppContainer 启动） |
 
 ## 3. 被测流程
@@ -111,7 +111,7 @@ Provider: frame 0/1/2 rendered and ReleaseSync(1) -> hr=0x00000000
 
 ### 5.3 工具链发现
 
-- 之前误判“缺 Windows SDK”：实际 SDK 在自定义根 `D:\Windows Kits\10\`（注册表 `KitsRoot10`），默认目录探测没有找到。`vcvars64.bat` 可正确设置 INCLUDE/LIB；用 MSVC 19.51 (`cl /std:c++20 /c`) 编译 `spike_d3d11.cpp` 成功（`CL_EXIT=0`、生成 obj）。MinGW 仍是 spike 脚本的默认编译路径（双工具链烟雾测试）；Host 生产构建走 MSVC + Windows SDK。
+- SDK 根路径以本机安装与注册表 `KitsRoot10` 为准（不要硬编码盘符）。`vcvars64.bat` 可正确设置 INCLUDE/LIB；用 MSVC 19.51 (`cl /std:c++20 /c`) 编译 `spike_d3d11.cpp` 成功（`CL_EXIT=0`、生成 obj）。MinGW 仍可用于 spike 脚本（双工具链烟雾测试）；**Host 生产构建走 MSVC + Windows SDK 10.0.26100.0 或更高**。
 
 ## 6. 复现
 
@@ -123,7 +123,7 @@ powershell -ExecutionPolicy Bypass -File tools/spikes/appcontainer-d3d11/run.ps1
 或手动：
 
 ```powershell
-& 'D:\cpp\mingw64\bin\g++.exe' -std=c++20 -O1 -static -static-libgcc -static-libstdc++ -D_WIN32_WINNT=0x0A00 `
+& $env:MINGW_GXX -std=c++20 -O1 -static -static-libgcc -static-libstdc++ -D_WIN32_WINNT=0x0A00 `
   tools/spikes/appcontainer-d3d11/spike_d3d11.cpp -o tools/spikes/appcontainer-d3d11/build/spike_d3d11.exe `
   -ld3d11 -ldxgi -ldcomp -ldwmapi -luserenv -ladvapi32 -luser32 -lgdi32 -lole32 -luuid
 .\tools\spikes\appcontainer-d3d11\build\spike_d3d11.exe
