@@ -10,8 +10,8 @@ from typing import Iterable, Sequence, Union
 
 from PIL import Image, ImageDraw, ImageFont
 
-try:  # built native module (cardkit_python_native -> _native.pyd) lives on PYTHONPATH
-    import _native
+try:  # built native module (cardkit_python_native -> sdk-python/cardkit/_native*.pyd)
+    from . import _native
 except ImportError:  # pragma: no cover - only when native module was not built
     _native = None
 

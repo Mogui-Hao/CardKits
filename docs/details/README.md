@@ -8,3 +8,5 @@
 - `algorithms/`：frame-merge、fps-tiering、dpi-conversion、icon-collision…（待补）
 
 **规则**：代码目录里的每个模块在本目录必须有对应文档才能提交；尚未实现的模块先在此登记占位，实现时补全并由 PR 评审。
+
+- Python SDK 教程：[docs/tutorials/README.md](../../tutorials/README.md)；API：[docs/api/python-sdk.md](../../api/python-sdk.md)。

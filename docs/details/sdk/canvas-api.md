@@ -53,7 +53,7 @@ ctest --test-dir build -C Release -R cardkit_python_sdk_tests --output-on-failur
 
 - `sdk-python/CMakeLists.txt`：`find_package(pybind11 CONFIG QUIET)`；未找到 pybind11 时跳过 native module（不使整仓配置失败）。
 - 测试：`sdk-python/tests/test_canvas.py`，7 个 unittest 用例（clear/commit 背景、fill_rect、text 可见像素、image alpha、image from bytes、颜色/校验、alpha premultiplied 舍入）；CTest 名称 `cardkit_python_sdk_tests`。2026-12-20 实测通过。
-- 运行测试的 `PYTHONPATH` 包含 `build/sdk-python`（`_native*.pyd`）与 `sdk-python/`（`cardkit` 包）；CTest 已设置（`ENVIRONMENT_MODIFICATION=PYTHONPATH=path_list_prepend:...`）。
+- 原生模块输出在 `sdk-python/cardkit/_native*.pyd`；CTest 的 `PYTHONPATH` 只需 `sdk-python/`（也可 `pip install -e .\sdk-python`）。
 - 备注：pip 的 `pybind11_DIR` 为安装目录下 `share/cmake/pybind11`，不要写死盘符；用 `python -m pybind11 --cmakedir` 取得。
 
 ## 5. 评审补充与限制（第十轮，步骤 6）

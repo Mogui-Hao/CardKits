@@ -1,8 +1,17 @@
-"""CardKit Python SDK (step 6 skeleton): Pillow Canvas + frame snapshot."""
-from .canvas import Canvas, Frame, normalize_color
+"""CardKit Python SDK public API (MVP 0.1.0)."""
+from __future__ import annotations
 
-__all__ = ["Canvas", "Frame", "normalize_color"]
-__version__ = "0.1.0"
+from .canvas import Canvas, Frame, normalize_color
+from .enums import Cursor, EventType, HitKind
 from .provider import ProviderRuntime
 
-__all__ = ["Canvas", "Frame", "normalize_color", "ProviderRuntime"]
+__version__ = "0.1.0"
+__all__ = [
+    "Canvas",
+    "Cursor",
+    "EventType",
+    "Frame",
+    "HitKind",
+    "ProviderRuntime",
+    "normalize_color",
+]
