@@ -62,3 +62,6 @@
 - `tools/sign-dev-provider.ps1 -FilePath <exe>`：用 `New-SelfSignedCertificate -Type CodeSigningCert` 在 `Cert:\CurrentUser\My` 创建/复用开发者证书，`Export-Certificate`/`Import-Certificate` 到 `Cert:\CurrentUser\Root` 作为开发信任根，`Set-AuthenticodeSignature -HashAlgorithm SHA256` 签名目标 exe（先拷贝副本再签）；`-Cleanup` 删除 CurrentUser My/Root 中该主题证书。需要 PowerShell 7（`pwsh.exe`，Cert 盘可用）。
 - 该脚本是开发工具，非入库证书/私钥；只用于让本机完整性 Allow 分支可实测。
 - 测试：start-provider tests 复制 probe → 通过工具签名 → `EvaluateIntegrity` Signature Valid/Allow/findings empty → `StartProviderFromManifest` 无 prompt 也可启动（**37 checks, 0 failures**）。
+
+- **V1 backlog**：`ConsoleWarningPrompt`（控制台）→ Win32 对话框（OverlayWindow 或独立对话框）；控制台提示仅 MVP（开发者从终端运行）可接受。
+- 自签证书清理：`sign-dev-provider.ps1 -Cleanup` 删除 CurrentUser My/Root 中 `CN=CardKit Dev Code Signing` 证书；`start_provider_test` 的 signed-probe 测试结束时调用 Cleanup。

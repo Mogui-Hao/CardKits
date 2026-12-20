@@ -141,6 +141,8 @@ int main() {
       signed_provider.reset();
       if (watch) { CHECK(WaitForSingleObject(watch, 4000) == WAIT_OBJECT_0); CloseHandle(watch); }
     } else { std::printf("signed StartProvider failed: %ls\n", signed_error.c_str()); }
+    const std::wstring cleanup_cmd = L"\"" + ps + L"\" -NoProfile -ExecutionPolicy Bypass -File \"" + std::filesystem::path(CARDKIT_SIGN_DEV_SCRIPT).wstring() + L"\" -Cleanup";
+    CHECK(RunAndWait(cleanup_cmd));
     std::filesystem::remove_all(temp_dir, ec);
   }
 
