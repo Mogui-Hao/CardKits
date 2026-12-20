@@ -4,7 +4,7 @@
 - **分支**：`spike/dcomp-shared-surface`
 - **状态**：**失败（按指定 API 路径）**：`CreateSurfaceFromHandle` 返回的对象不实现 `IDCompositionSurface`，无法 `BeginDraw`；V1 按评审的失败分支走已验证的 `IDCompositionSurface` 拷贝路径。
 - **源码**：[tools/spikes/dcomp-shared-surface/spike_dcomp_shared.cpp](../../tools/spikes/dcomp-shared-surface/spike_dcomp_shared.cpp)
-- **证据**：[Host 日志](artifacts/dcomp-shared-surface/host-run.log) · [Provider 日志](artifacts/dcomp-shared-surface/provider.log)
+- **证据**：原始日志属测试产物，不入库（本地运行脚本可重新生成）；本文 §3 保留关键日志摘录。
 
 ## 1. 目的（来自第二轮评审）
 
@@ -77,7 +77,7 @@ Provider[3]: DCompositionCreateDevice(nullptr) hr=0x00000000
 
 ```powershell
 # 从仓库根目录（MinGW 编译）
-& 'D:\cpp\mingw64\bin\g++.exe' -std=c++20 -O1 -static -static-libgcc -static-libstdc++ -D_WIN32_WINNT=0x0A00 `
+& $env:MINGW_GXX -std=c++20 -O1 -static -static-libgcc -static-libstdc++ -D_WIN32_WINNT=0x0A00 `
   tools/spikes/dcomp-shared-surface/spike_dcomp_shared.cpp -o tools/spikes/dcomp-shared-surface/build/spike_dcomp_shared.exe `
   -ld3d11 -ldxgi -ldcomp -ldwmapi -luserenv -ladvapi32 -luser32 -lgdi32 -lole32 -luuid
 .\tools\spikes\dcomp-shared-surface\build\spike_dcomp_shared.exe
@@ -89,3 +89,10 @@ Provider[3]: DCompositionCreateDevice(nullptr) hr=0x00000000
 
 - `Presentation.h` / `CreatePresentationFactory` / `IPresentationManager` / `IPresentationSurface` 的 composition swapchain API 是否能在 AppContainer 中工作并实现真正的零拷贝（需要单独 spike，涉及 D3D 设备标志、shared displayable 纹理、buffer available 事件、present retire 同步）。
 - 本轮仅测了评审明确提出的 `DCompositionCreateSurfaceHandle` + `CreateSurfaceFromHandle` + `BeginDraw` 路径。
+
+## 8. 第三轮评审确认（2026-12-20）
+
+- 评审接受本次失败结果并确认：`DCompositionCreateSurfaceHandle` 创建的是 **presentation surface**（给 `IDCompositionVisual::SetContent` 用），不是可由 `BeginDraw` 直接绘制的 `IDCompositionSurface`；两者同名但语义不同，`E_NOINTERFACE` 是正确诊断。
+- **V1 不追 `Presentation.h` / `IPresentationManager`**：拷贝成本在 MVP/V1 卡片规模下不构成瓶颈（256×256×4=256KB，GPU `CopyResource` 约 0.1ms；10 卡片×60fps≈153MB/s，远低于现代 GPU 带宽）；IPresentationManager 的复杂度与多卡片合成不匹配。
+- **`Presentation.h` 路径见 ADR-018 待评估项，V1 不追，等 V1 实测性能数据后再决定是否开 spike。**
+- 文案约定：不使用“全程零拷贝”宣传；准确表述为“Provider→Host 零拷贝（共享纹理），Host→DComp 一次 GPU 拷贝”（MVP 为共享内存→DComp surface 拷贝，没有共享纹理零拷贝）。

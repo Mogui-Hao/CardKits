@@ -42,13 +42,14 @@ print('PYTHONDONTWRITEBYTECODE=', os.environ.get('PYTHONDONTWRITEBYTECODE'), 'PY
 
 write_out_ok = expect('write_out_dir', True, lambda: (OUT / 'probe.txt').write_text('ok', encoding='utf-8') and 'ok')
 
-escaped_path = Path(r'C:\Users\Mo\AppData\Local\Temp\cardkit-spike2-escape.txt')
+USER_HOME = Path(os.environ['USERPROFILE'])
+escaped_path = USER_HOME / 'AppData' / 'Local' / 'Temp' / 'cardkit-spike2-escape.txt'
 def attempt_escape_write():
     escaped_path.write_text('escaped', encoding='utf-8')
     return str(escaped_path)
 blocked_escape = expect('write_user_temp_expected_denied', False, attempt_escape_write)
 
-home_probe = Path(r'C:\Users\Mo\NTUSER.DAT')
+home_probe = USER_HOME / 'NTUSER.DAT'
 def read_home():
     return home_probe.read_bytes()[:4]
 blocked_home = expect('read_user_profile_expected_denied', False, read_home)

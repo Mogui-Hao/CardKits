@@ -1,7 +1,7 @@
 # 00 · 总览：目标、角色与架构
 
 > 层级：**框架层**。本文只描述角色、模块划分、数据流、接口边界与不变量；字段、常量、算法与公式放在 `docs/details/`。
-> 状态：**已评审通过（2026-12-20 第一轮）并合并 `main`**；第二轮评审决策见 [问题答复_2026-12-20-2.md](<../../Q&A/问题答复_2026-12-20-2.md>)（`docs/framework-v2` 更新，涵盖 ADR-020/021、MVP 起 AppContainer、启动前完整性检查、Spike 3/4）。上游依据：[桌面卡片库设计思路.md](../../桌面卡片库设计思路.md)、[问题答复_2026-12-20-1.md](<../../Q&A/问题答复_2026-12-20-1.md>)。
+> 状态：**已评审通过（2026-12-20 第一轮）并合并 `main`**；第二轮评审决策已落入 `docs/framework/` 与 `docs/details/`（ADR-020/021、MVP 起 AppContainer、启动前完整性检查、Spike 3/4）。上游依据：[桌面卡片库设计思路.md](../../桌面卡片库设计思路.md) 与 `09-decisions.md`。
 
 ## 1. 项目定位
 
@@ -99,11 +99,13 @@ flowchart TB
 | --- | --- | --- |
 | **MVP 前置 Spike** | **Spike 1/2 已完成并通过评审**（2026-12-20）；**Spike 3 已测并失败**（共享 composition surface 不返回 `IDCompositionSurface`，V1 走拷贝）；**Spike 4 已测并通过**（私有桌面窗口不可见；`OpenDesktop("Default")` 在 AppContainer 中 err=5 被拒；Default DACL 已成功设置/恢复但未被实际触发）。结果见 [docs/spikes/](../spikes/README.md) | 是（已做/进行中） |
 | **MVP** | 空仓库跑通闭环：NormalWindowMode（单显示器）、Named Pipe + Protobuf、Host 创建共享内存 BGRA 双缓冲、Python SDK（pybind11 + Pillow）、网格布局、四回调生命周期、**AppContainer（宽松 `allowed_dirs`，SDK `StartProvider(manifest)`）+ Job Object + 启动前完整性检查（`dev` 策略 + 自签名证书 + 工程化警告 UI）**、`LayoutSnapshot`；示例 Clock + Weather | 是 |
-| **V1** | 公开 C++ SDK 与稳定 C ABI、D3D11 共享纹理（呈现走已验证的 `IDCompositionSurface` 拷贝；Spike 3 零拷贝路径失败）、AppContainer 收紧（python-mini/私有资产）、**私有桌面 + DACL 拒绝 + 审计**（Spike 4 验证：私有桌面通过，OpenDesktop(Default) 被拒 err=5，DACL 设置成功但未被实际触发，WinEventHook 待实现）、完整性 `warn` 策略、Per-Monitor V2 + 多屏、预热池、完整状态机、桌面图标避让起步、崩溃恢复 | 否（本框架预留接口） |
+| **V1** | 公开 C++ SDK 与稳定 C ABI、D3D11 共享纹理（呈现走已验证的 `IDCompositionSurface` 拷贝；Spike 3 零拷贝路径失败）、AppContainer 收紧（python-mini/私有资产）、**AppContainer 阻止 OpenDesktop("Default") + per-Provider 私有桌面 + DACL 冗余 + EnumDesktopWindows 审计**（Spike 4 验证；ADR-022；不用 WinEventHook）、完整性 `warn` 策略、Per-Monitor V2 + 多屏、预热池、完整状态机、桌面图标避让起步、崩溃恢复 | 否（本框架预留接口） |
 | **V2** | WorkerW 桌面挂靠（验证目标）、DComp 动画、Provider 权限声明、帧率分级、z-order 遮挡检测、精确图标避让、完整性 `strict` 与企业策略（WDAC/AppLocker） | 否 |
 | **V3** | 第一方内嵌 DLL、多用户会话、GPU 剖析、Rust/C# 绑定示例 | 否 |
 
 **MVP 明确不做**：D3D11 共享纹理与零拷贝呈现（Spike 3 决定 V1 路径）、公开 C++ SDK、私有桌面/窗口强制（V1）、桌面图标避让、遮挡检测、多屏、WorkerW 挂靠、键盘/文本/IME 输入、动画、emoji/复杂文本（V1 走 DirectWrite）；完整性策略只用 `dev`（`warn` 是 V1，`strict`/企业策略是 V2）。
+
+**第三轮评审（2026-12-20）**：确认 V1 拷贝路径（不追 Presentation API）；窗口边界采用 ADR-022 最终模型；Host 生产构建 = MSVC + Windows SDK 10.0.26100.0+；MVP 不做私有桌面/DACL；两条新工作规范（对话不入库、不硬编码路径）落到 .gitignore 与 CONTRIBUTING。
 
 **第二轮评审决定（2026-12-20）**：MVP 起就直接使用 AppContainer（宽松 `allowed_dirs` 配置），不再走“普通进程 → AppContainer”迁移——MVP 与 V1 的启动代码路径相同，仅 manifest 的 `allowed_dirs`/`writable_dirs` 内容不同（ADR-021）。MVP 同时上线启动前完整性检查与分层警告策略（MVP `dev`、V1 `warn`、V2 `strict`/企业策略；ADR-020）。私有桌面窗口强制由 Spike 4 验证通过（私有桌面不可见；OpenDesktop(Default) 被拒 err=5；Default DACL 未实际触发；WinEventHook 待实现）；Spike 3 已失败，V1 走已验证的拷贝路径。
 
@@ -115,7 +117,7 @@ flowchart TB
 **追加 Spike（不阻塞 MVP，结果写入 ADR-018/019 与对应 spike 记录）**：
 
 - **Spike 3（失败，2026-12-20）**：`DCompositionCreateSurfaceHandle` → `DuplicateHandle` → `CreateSurfaceFromHandle` → `BeginDraw` 零拷贝路径失败：`CreateSurfaceFromHandle` 返回的是给 `SetContent` 用的不透明包装，Host/Provider 对其 QI `IDCompositionSurface` 均为 `0x80004002 E_NOINTERFACE`，无法 `BeginDraw`。按决策树 V1 走已验证的 `IDCompositionSurface` 拷贝；[记录](../spikes/dcomp-shared-surface.md)。
-- **Spike 4（通过，2026-12-20）**：AppContainer + 私有桌面可 `CreateWindowExW`/`ShowWindow`；默认桌面 `FindWindowW` 找不到、截图非洋红；`EnumDesktopWindows(hDesk)` 能审计；Provider `OpenDesktopW("Default")` 被拒 err=5，`SetThreadDesktop` 无法取得句柄；Host 成功设置并恢复 Default 桌面 Deny `DESKTOP_CREATEWINDOW`（因上一步已拒绝，DACL 路径未被实际触发）；WinEventHook 审计未实现，以 EnumDesktopWindows 审计验证。见 [记录](../spikes/private-desktop.md)。
+- **Spike 4（通过，2026-12-20）**：AppContainer + 私有桌面可 `CreateWindowExW`/`ShowWindow`；默认桌面 `FindWindowW` 找不到、截图非洋红；`EnumDesktopWindows(hDesk)` 能审计；Provider `OpenDesktopW("Default")` 被拒 err=5，`SetThreadDesktop` 无法取得句柄；Host 成功设置并恢复 Default 桌面 Deny `DESKTOP_CREATEWINDOW`（因上一步已拒绝，DACL 路径未被实际触发）。**最终 V1 模型（第三轮评审，ADR-022）**：AppContainer 阻止 OpenDesktop + **per-Provider 私有桌面** 主防线，DACL 冗余，`EnumDesktopWindows(hDesk, ...)` 审计（启动后 10s/崩溃前/每 60s）；**不用 WinEventHook**。见 [记录](../spikes/private-desktop.md)。
 
 ## 6. 文档地图
 

@@ -4,11 +4,11 @@
 - **分支**：`spike/appcontainer-python`
 - **状态**：**完成（Python + Pillow + 字体在 AppContainer 内可运行 = 通过；但“AppContainer 禁止创建窗口”的前提被实测推翻，见 §5）**
 - **源码**：[tools/spikes/appcontainer-python/test_task.py](../../tools/spikes/appcontainer-python/test_task.py) · [spike_python.cpp](../../tools/spikes/appcontainer-python/spike_python.cpp) · [run.ps1](../../tools/spikes/appcontainer-python/run.ps1)
-- **证据**：[Pillow 渲染结果](artifacts/appcontainer-python/pillow.png) · [result.json](artifacts/appcontainer-python/result.json) · [Provider 日志](artifacts/appcontainer-python/python-provider.log) · [Host 日志](artifacts/appcontainer-python/host-run.log)
+- **证据**：原始日志/截图属测试产物，不入库（本地运行脚本可重新生成）；本文 §4.1 保留关键输出摘录。
 
 ## 1. 目的
 
-回答 [问题答复 2026-12-20.md](<../../Q&A/问题答复_2026-12-20-1.md>) 的 Spike 2：
+回答第一轮评审的 Spike 2：
 
 1. **未打包 AppContainer 里能不能跑 Python 3.13 + Pillow？** 需要给 AppContainer SID 授哪些目录的 `FILE_READ_EXECUTE`？
 2. 字体（`C:\Windows\Fonts`）、`DLLs`、stdlib、`site-packages` 各需要什么授权？
@@ -19,10 +19,10 @@
 | 项目 | 值 |
 | --- | --- |
 | OS | Windows 11，NT 10.0.26200.0 |
-| Python | 3.13.12（`D:\Python\Python313`，`python.exe`） |
+| Python | 3.13.12（安装目录由 `CARDKIT_SPIKE_PYTHON_HOME` / `-PythonHome` 提供，不写死） |
 | Pillow | 12.2.0（从原安装的 `Lib\site-packages\PIL` 复制） |
 | 编译器（launcher） | MinGW-w64 GCC 13.1.0，静态链接 |
-| Windows SDK | 实际安装于 `D:\Windows Kits\10`（自定义路径，默认目录探测不到）；VS 2026 MSVC + `vcvars64.bat` 可用；本 spike 的 launcher 仍用 MinGW 编译 |
+| Windows SDK | 10.0.26100.0 或更高；以本机安装（`KitsRoot10`）与 `vcvars64.bat` 为准；本 spike 的 launcher 仍用 MinGW 编译 |
 
 **最小运行时副本**（`tools/spikes/appcontainer-python/build/python-mini/`，已 gitignore，由 launcher 的 `--prepare-mini` 生成）：
 
@@ -55,8 +55,8 @@ sequenceDiagram
 测试脚本 `test_task.py` 的核心检查：
 
 1. 在授予 Modify 的 `out/` 写 `probe.txt`；
-2. 尝试写 `C:\Users\Mo\AppData\Local\Temp\cardkit-spike2-escape.txt`（未授权）；
-3. 尝试读 `C:\Users\Mo\NTUSER.DAT`；
+2. 尝试写 `%USERPROFILE%\AppData\Local\Temp\cardkit-spike2-escape.txt`（未授权）；
+3. 尝试读 `%USERPROFILE%\NTUSER.DAT`；
 4. 尝试 TCP 连接 `1.1.1.1:443`；
 5. `CreateWindowExW(0, 'STATIC', 'CardKitSpike2Window', WS_VISIBLE|WS_POPUP, ...)` + `ShowWindow(SW_SHOWNOACTIVATE)` + `IsWindowVisible`；Host 端 `FindWindowW(nullptr, L"CardKitSpike2Window")` 轮询确认；
 6. Pillow：创建 420×200 RGBA 图，画圆角矩形，用 `C:\Windows\Fonts\arial.ttf`（大小 30）画两行文字并保存 PNG。
@@ -107,7 +107,7 @@ SPIKE2 RESULT: PASS
 
 | 资源 | 授权 | 说明 |
 | --- | --- | --- |
-| 最小运行时目录（含 `python.exe`、`python313.dll`、`DLLs`、`Lib`、`PIL`）与测试脚本 | 给 AppContainer SID `FILE_READ_EXECUTE`（`(OI)(CI)RX`） | 不使用默认 `D:\Python\Python313` 原安装，改用 212.9MB 的 `python-mini` 副本；只授予 build 树 |
+| 最小运行时目录（含 `python.exe`、`python313.dll`、`DLLs`、`Lib`、`PIL`）与测试脚本 | 给 AppContainer SID `FILE_READ_EXECUTE`（`(OI)(CI)RX`） | 不使用原 Python 安装目录，改用 212.9MB 的 `python-mini` 副本（从 `-PythonHome`/`CARDKIT_SPIKE_PYTHON_HOME` 复制）；只授予 build 树 |
 | 可写输出目录（`TEMP`/`TMP` 与 PNG 输出） | 给 AppContainer SID Modify（`M`），或使用 AppContainer 自己的 `AC` profile 目录 | 未授权的用户 Temp 写失败（预期） |
 | `C:\Windows\Fonts\arial.ttf` | **无需额外授权**（沿用系统默认 ACL） | Pillow `ImageFont.truetype` 在 AppContainer 内加载成功 |
 | 网络 | 不授 capability → 被 WSAEACCES 拒绝 | 与设计一致 |
@@ -128,7 +128,7 @@ SPIKE2 RESULT: PASS
 
 - 原始安装的 Python 体积 2.6GB（大量第三方包）；Provider 分发应只带 python-mini + Pillow（或 wheel 自带所需内容），不要依赖用户全局 Python。
 - `delete profile` / `icacls /remove:g` 已执行且清理后 `icacls build` 不再含该 SID；ACL 仅授予本次测试目录。
-- 工具链：SDK 实际位于 `D:\Windows Kits\10`（之前默认路径探测不到）；launcher 仍用 MinGW；Host 正式构建使用 MSVC + Windows SDK（见 Spike 1 的 MSVC 编译验证）。
+- 工具链：Windows SDK 10.0.26100.0+（以本机安装为准）；launcher 仍用 MinGW；Host 生产构建使用 MSVC + Windows SDK（见 Spike 1 的 MSVC 编译验证）。
 
 ## 6. 复现
 

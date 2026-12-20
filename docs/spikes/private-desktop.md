@@ -4,7 +4,7 @@
 - **分支**：`spike/private-desktop`
 - **状态**：**通过（私有桌面主防线成立；Default 桌面逃逸在 `OpenDesktopW("Default")` 就被 AppContainer 拒绝 err=5，第二道 DACL 未被实际触发但已成功设置/恢复）**
 - **源码**：[spike_private_desktop.cpp](../../tools/spikes/private-desktop/spike_private_desktop.cpp) · [run.ps1](../../tools/spikes/private-desktop/run.ps1)
-- **证据**：[Host 日志](artifacts/private-desktop/host-run.log) · Provider 日志：[A](artifacts/private-desktop/providerA.log)、[B0 无 DACL](artifacts/private-desktop/providerB0.log)、[B1 有 DACL](artifacts/private-desktop/providerB1.log)
+- **证据**：原始日志/截图属测试产物，不入库（本地运行脚本可重新生成）；本文 §3.1 保留关键日志摘录。
 
 ## 1. 目标（第二轮评审）
 
@@ -99,3 +99,20 @@ powershell -ExecutionPolicy Bypass -File tools/spikes/private-desktop/run.ps1
 ```
 
 注意：脚本会临时创建/删除 AppContainer profile，给 build 目录加 ACL（结束撤销），修改并立即恢复 Default 桌面 DACL（Deny ACE）；如中途失败，DACL 可能残留，请重新运行或用系统还原点恢复。
+
+## 7. 第三轮评审确认：最终安全模型（2026-12-20）
+
+评审接受 Spike 4 结果，安全模型定为：
+
+| 层 | 作用 | 性质 |
+| --- | --- | --- |
+| AppContainer 阻止 `OpenDesktop("Default")`（err=5） | 逃逸路径被 OS 拒绝 | **主防线（OS 强制）** |
+| 私有桌面（V1：**per-Provider**，每个 Provider 一个独立私有桌面） | 窗口可创建但用户不可见 | **主防线（隔离）** |
+| Default 桌面 DACL Deny `DESKTOP_CREATEWINDOW` | 未来 Windows 行为变化的兜底 | **纵深防御（冗余）** |
+| `EnumDesktopWindows(hDesk, ...)` 审计 | 启动后 10 秒 / 崩溃前 / 每 60 秒主动查询 | **审计（不主强制）** |
+
+- **必需授权**：私有桌面必须给 AppContainer SID 授 `DESKTOP_ALL_ACCESS`（0x000F01FF）。
+- **V1 采用 per-Provider 私有桌面**（本 Spike 用单个共享桌面验证可行性；V1 每 Provider 独立桌面，审计归属更清晰）。
+- **V1 审计改用 `EnumDesktopWindows(hDesk, ...)`，移除 WinEventHook**：事件驱动的 out-of-context 消息泵/派发限速/丢事件复杂且不可靠；主动查询可在启动后 10 秒、崩溃前、每 60 秒执行，成本几乎为零。若未来需要实时审计再考虑作为补充源。
+- **DACL 不是必需主防线**：Spike 4 中 `OpenDesktop(Default)` 已被 AppContainer 拒绝，不要为触发 DACL 而人为削弱隔离。
+- **MVP 不做私有桌面/DACL**：MVP 阶段 Provider 不创建窗口仍是架构契约。
