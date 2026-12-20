@@ -2,7 +2,7 @@
 
 一功能一文件。写算法、公式、字段、边界条件、伪代码；不写框架层的角色/数据流总览（那在 `docs/framework/`）。
 
-- `host/`：Host 各模块细节。**已写**：[compositor-dcomp.md](host/compositor-dcomp.md)、[permissions-appcontainer.md](host/permissions-appcontainer.md)、[provider-integrity.md](host/provider-integrity.md)；待补：ipc-iocp、input-hitmap、layout-grid、desktop-icons、scheduler-timers、provider-lifecycle、resize、storage…
+- `host/`：Host 各模块细节。**已写**：[compositor-dcomp.md](host/compositor-dcomp.md)、[permissions-appcontainer.md](host/permissions-appcontainer.md)、[provider-integrity.md](host/provider-integrity.md)、[ipc-iocp.md](host/ipc-iocp.md)；待补：input-hitmap、layout-grid、desktop-icons、scheduler-timers、provider-lifecycle、resize、storage…
 - `sdk/`：C ABI 导出清单与约定、canvas-pillow、canvas-d2d、pybind11-binding、frame-writer…（待补）
 - `protocol/`：**已写** [frame-transport.md](protocol/frame-transport.md)（共享内存 slot/CONSUMING/pending/keyed mutex）、[messages.md](protocol/messages.md)（字段表 + 编解码构建/测试）；待补 versioning（版本矩阵）。
 - `algorithms/`：frame-merge、fps-tiering、dpi-conversion、icon-collision…（待补）

@@ -141,3 +141,17 @@ ctest --test-dir build -C Release --output-on-failure
 - CMake 用 `FetchContent` 取 protobuf `v21.12`（静态 `libprotobuf` + `protoc`），定义 `cardkit_proto` 静态库与 `cardkit_codec_tests`。
 - 若 FetchContent 的 git clone 过慢，可手动 `git clone --depth 1 --branch v21.12 https://github.com/protocolbuffers/protobuf.git <repo-root>/build/_deps/protobuf-src` 后追加 `-DFETCHCONTENT_SOURCE_DIR_PROTOBUF=<repo-root>/build/_deps/protobuf-src` 重新 configure。
 - 2026-12-20 实测（MSVC 19.51 / Windows SDK 10.0.28000.0）：构建成功，CTest 1/1 passed，`codec tests: 118 checks, 0 failures`。
+
+## 10. 实现约定 B1–B10（与 Host IPC 实现同步落地）
+
+- **B1 `SurfaceAllocated.handle`**：`handle` 是 **Provider 进程内的句柄值**——Host 自己创建 surface 后 `DuplicateHandle` 到 Provider，并把 Provider 侧得到的句柄值用本消息发给 Provider；Provider 不创建、不转交。`generation` **从 1 开始，0 保留表示“未分配”**。
+- **B2 `ActionRequest.request_id`**：Provider 生成、按实例单调递增，用于 Host 审计关联。**MVP 没有 `ActionResponse`**：Host 通过 `Ack { seq=Envelope.seq, code, message }` 返回动作结果（`code` 见表 §3.1）；`request_id` 仅作关联。
+- **B3 `Hello.pid` / `integrity_level` 不可信**：Host 以 `GetNamedPipeClientProcessId` 与客户端进程 token 查询（`TokenIsAppContainer` / `TokenAppContainerSid` / `TokenIntegrityLevel`）为准；Hello 里的 `pid` / `integrity_level` 仅交叉验证，不一致立即断开。`integrity_level` 值 = 完整性 SID 的 RID（如 Medium 0x2000）。
+- **B4 `Hello.connect_token` 生命周期**：Host 启动 Provider 时经命令行传入，**一次性**；Host 比对连接上的 Hello token 与期望值，不匹配拒绝连接（`connect_token` ASCII/UTF-8）。
+- **B5 `Envelope.protocol_version` 填值约定**：`Hello` 填发送方最偏好版本（必须在 `Hello.proto_versions` 中且非 0）；`Hello` 之后每条控制消息填 `Welcome.selected`。**每条控制消息都必须显式设置**，不依赖 proto3 默认值省略；缺失/不等于 `selected` 断开。
+- **B6 `Heartbeat.seq` vs `Envelope.seq`**：`Heartbeat.seq` 是独立的周期序号（丢包/乱序检测），**独立于** `Envelope.seq`（`Envelope.seq` 仍应设置）。心跳不需要 `Ack`，Host 仅以 **Heartbeat 的收到时刻**判失联（3×5s=15s）。接收实现：仅 `Heartbeat` 刷新心跳时间，其他流量不续命。
+- **B7 Ack 适用范围**：**需要 Ack**——`Welcome` / `CreateInstance` / `DestroyInstance` / `RequestUpdate` / `Resize` / `Visible` / `Event` / `StateChanged` / `SurfaceAllocated` / `SurfaceReleased` / `ActionRequest`；**不需要 Ack**——`Ack` 本身 / `FrameAck` / `Heartbeat`；`FrameUpdate` 走 `FrameAck` 不走 `Ack`；`Hello` → `Welcome` 是配对响应，无需额外 Ack。**MVP 只发不重试**（发出后不等超时重发）；V1 加超时重试。实现补充：Host IPC 对接收到的 `ActionRequest` 在 handler 返回后发送 `Ack(seq=Envelope.seq, code, message)`；其余入站消息不自动 Ack。
+- **B8 `Hello.capabilities` 命名约定**：`cardkit.capability.*` 命名空间，例如 `cardkit.capability.pointer`、`cardkit.capability.internet`。MVP 为空。
+- **B9 `Rect.w` / `Rect.h` 非负**：proto 用 `int32`（与 `x`/`y` 一致），**语义上 `w`/`h` 必须 ≥ 0**；Host 在消费 `dirty_rects` / `HitRegion.rect` 时校验并拒绝负值（非法帧可丢弃并记日志）。
+- **B10 `dirty_rects` 空数组语义**：`dirty_rects` 为空 = **整卡重绘**（不是“没有变化”）。没有变化就不发 `FrameUpdate`；V1 的脏矩形优化依赖此语义。
+
