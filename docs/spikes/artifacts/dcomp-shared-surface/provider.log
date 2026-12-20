@@ -1,0 +1,10 @@
+Provider[3]: starting, pid=21992
+Provider[3]: TokenIsAppContainer=1
+Provider[3]: received surface handle=0x4 readyEvent=0x4AC doneEvent=0x4B0
+[ok] Provider[3] D3D11CreateDevice(BGRA_SUPPORT) hr=0x00000000
+Provider[3]: feature level=0xB000
+[ok] Provider[3] QI IDXGIDevice hr=0x00000000
+Provider[3]: DCompositionCreateDevice(nullptr) hr=0x00000000
+[ok] Provider[3] DCompositionCreateDevice(own IDXGIDevice, no window) hr=0x00000000
+[ok] Provider[3] IDCompositionDevice::CreateSurfaceFromHandle hr=0x00000000
+[FAIL] Provider[3] QI IDCompositionSurface hr=0x80004002

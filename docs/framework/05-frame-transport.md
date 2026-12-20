@@ -7,14 +7,14 @@
 | 阶段 | 帧载体 | 谁创建 | 交给 Provider 的方式 | Host 消费方式 |
 | --- | --- | --- | --- | --- |
 | **MVP** | 共享内存 BGRA 位图（premultiplied，2 个 ring slot/实例） | Host（`CreateFileMapping`） | `DuplicateHandle` + `SurfaceAllocated` 控制消息 | 拷入 DComp 的 `IDCompositionSurface`（`BeginDraw`/`EndDraw`）→ `SetContent` → `Commit` |
-| **V1** | D3D11 共享纹理（`SHARED_NTHANDLE \| SHARED_KEYEDMUTEX`）**或 Spike 3 的共享 composition surface**（结果决定） | Host | `IDXGIResource1::CreateSharedHandle` → `DuplicateHandle` → Provider `ID3D11Device1::OpenSharedResource1`（共享纹理路径） | 共享纹理路径：keyed mutex 同步；`AcquireSync(1)` → 拷入 DComp 的 `IDCompositionSurface` → `SetContent` → `Commit` → `ReleaseSync(0)`（**不能直接把纹理作为 visual content**，Spike 1）。Spike 3 若通过：Provider `BeginDraw` 直接渲染共享 composition surface，Host `SetContent(surface)`，零拷贝 |
-| **V2** | GPU 合成优化（仍是 Host 拥有的 surface） | Host | 同上 | 同上；更优的共享 composition surface / swap chain 路径待 spike |
+| **V1** | D3D11 共享纹理（`SHARED_NTHANDLE \| SHARED_KEYEDMUTEX`） | Host | `IDXGIResource1::CreateSharedHandle` → `DuplicateHandle` → Provider `ID3D11Device1::OpenSharedResource1` | keyed mutex 同步；`AcquireSync(1)` → 拷入 DComp 的 `IDCompositionSurface` → `SetContent` → `Commit` → `ReleaseSync(0)`（**不能直接把纹理作为 visual content**，Spike 1）。Spike 3 的共享 composition surface 路径失败，V1 固定走此拷贝路径 |
+| **V2** | GPU 合成优化（仍是 Host 拥有的 surface） | Host | 同上 | 同上；Spike 3 已测共享 composition surface 路径失败（E_NOINTERFACE）；Presentation API 等后续可选 |
 
 **方向固定**：Host 创建 surface 池并主动把句柄复制进 Provider；Provider 不创建、不转交共享对象。帧像素不走 IPC 消息体。
 
 **Spike 1 修正（2026-12-20）**：`IDCompositionVisual::SetContent` 只接受 `IDCompositionSurface`、`IDXGISwapChain1` 或 `CreateSurfaceFromHandle`/`CreateSurfaceFromHwnd` 的包装对象，**不接受 `ID3D11Texture2D`**（带/不带 keyed mutex 都返回 `0x80070057 E_INVALIDARG`）。因此 Host 的呈现路径统一为：取得帧 → 拷入 DComp 的 `IDCompositionSurface`（`CreateSurface` + `BeginDraw`/`EndDraw` 返回 update surface 并拷贝）→ `SetContent(surface)` → `Commit`。V1 共享纹理省去 Provider→Host 的 CPU 拷贝，但**仍多一次 Host 侧 GPU 拷贝，不是全程零拷贝**。证据：[docs/spikes/appcontainer-d3d11.md](../spikes/appcontainer-d3d11.md)。
 
-**Spike 3（追加，不阻塞 MVP）**：第二轮评审判定 `IDCompositionSurface` 拷贝只是已验证的备选，先测更优的共享 composition surface 路径：Host `DCompositionCreateSurfaceHandle` → `DuplicateHandle` 到 AppContainer Provider → Provider（无窗口）`DCompositionCreateDevice` + `CreateSurfaceFromHandle` → `BeginDraw` 返回纹理直接渲染 → `EndDraw` → Host `SetContent(surface)` + `Commit`。**若通过**：V1 走零拷贝，拷贝降为 fallback；**若失败**：V1 走已验证的拷贝路径，并在 ADR 写明失败原因。MVP 不受影响，继续走已验证的 `IDCompositionSurface` 拷贝。
+**Spike 3 结果（2026-12-20，失败）**：按第二轮评审验证的 `DCompositionCreateSurfaceHandle` → `DuplicateHandle` → `CreateSurfaceFromHandle` → `BeginDraw` 路径**失败**：`CreateSurfaceFromHandle` 返回的是给 `SetContent` 用的不透明包装对象，Host 与 Provider 对其 `QueryInterface(IID_IDCompositionSurface)` 均返回 `0x80004002 E_NOINTERFACE`，无法 `BeginDraw`（详见 [docs/spikes/dcomp-shared-surface.md](../spikes/dcomp-shared-surface.md)）。按决策树：**V1 走已验证的 `IDCompositionSurface` 拷贝路径**，不再把该共享 surface 路径作为主路径；`Presentation.h` 的 `IPresentationManager`（composition swapchain）是未验证的后续方向。MVP 不受影响，继续拷贝路径。
 
 ### 1.1 像素格式
 
@@ -101,7 +101,7 @@ sequenceDiagram
 
 - Host 用 `D3D11_RESOURCE_MISC_SHARED_NTHANDLE | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX` 创建纹理 → `IDXGIResource1::CreateSharedHandle` → `DuplicateHandle` 到 Provider 进程 → `SurfaceAllocated`。Provider 用 `ID3D11Device1::OpenSharedResource1` 打开，取得 `IDXGIKeyedMutex`。
 - **keyed mutex 约定**：Provider 是生产者：`AcquireSync(0)` → 渲染 → `ReleaseSync(1)`；Host 是消费者：`AcquireSync(1)` → 拷贝到 `IDCompositionSurface` 的 update texture → `EndDraw` → `SetContent(surface)` → `Commit` → `ReleaseSync(0)`。初始 key 为 0，属于第一个取得者（Provider）。
-- **DComp 呈现（Spike 1 证实）**：Host 不能把共享纹理直接传给 `IDCompositionVisual::SetContent`（`E_INVALIDARG`）；必须经 `IDCompositionSurface` 拷贝呈现，因此 V1 不只是 Provider→Host 共享纹理，还要在 Host 侧做一次 GPU 拷贝。是否有更轻的路径（`DCompositionCreateSurfaceHandle` + `CreateSurfaceFromHandle` 的共享 composition surface、或 `IDXGISwapChain1`）待后续 spike。等待/超时策略与 frame 通知见细节文档。
+- **DComp 呈现（Spike 1 证实）**：Host 不能把共享纹理直接传给 `IDCompositionVisual::SetContent`（`E_INVALIDARG`）；必须经 `IDCompositionSurface` 拷贝呈现，因此 V1 不只是 Provider→Host 共享纹理，还要在 Host 侧做一次 GPU 拷贝。该路径已于 Spike 3 实测失败（`CreateSurfaceFromHandle` 返回对象不支持 `IDCompositionSurface`）；V1 固定走拷贝路径，`Presentation.h` 的 `IPresentationManager` 是未验证的后续方向。等待/超时策略与 frame 通知见细节文档。
 - `FrameUpdate` 仍只做通知；`seq` 与 `FrameAck` 语义与 MVP 相同。槽/帧数量与队列在 V1 调整时需更新本节。
 
 ```mermaid

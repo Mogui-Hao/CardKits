@@ -97,15 +97,15 @@ flowchart TB
 
 | 阶段 | 定位 | 是否在本次框架范围 |
 | --- | --- | --- |
-| **MVP 前置 Spike** | **Spike 1/2 已完成并通过评审**（2026-12-20）；追加 Spike 3（DComp 零拷贝共享 surface）与 Spike 4（私有桌面）并行，不阻塞 MVP。结果见 [docs/spikes/](../spikes/README.md) | 是（已做/进行中） |
+| **MVP 前置 Spike** | **Spike 1/2 已完成并通过评审**（2026-12-20）；**Spike 3 已测并失败**（共享 composition surface 不返回 `IDCompositionSurface`，V1 走拷贝）；Spike 4（私有桌面）待做，不阻塞 MVP。结果见 [docs/spikes/](../spikes/README.md) | 是（已做/进行中） |
 | **MVP** | 空仓库跑通闭环：NormalWindowMode（单显示器）、Named Pipe + Protobuf、Host 创建共享内存 BGRA 双缓冲、Python SDK（pybind11 + Pillow）、网格布局、四回调生命周期、**AppContainer（宽松 `allowed_dirs`，SDK `StartProvider(manifest)`）+ Job Object + 启动前完整性检查（`dev` 策略 + 自签名证书 + 工程化警告 UI）**、`LayoutSnapshot`；示例 Clock + Weather | 是 |
-| **V1** | 公开 C++ SDK 与稳定 C ABI、D3D11 共享纹理（呈现路径由 Spike 3 决定：零拷贝共享 composition surface 或 `IDCompositionSurface` 拷贝）、AppContainer 收紧（python-mini/私有资产）、**私有桌面 + DACL 拒绝 + WinEventHook 审计**（由 Spike 4 验证）、完整性 `warn` 策略、Per-Monitor V2 + 多屏、预热池、完整状态机、桌面图标避让起步、崩溃恢复 | 否（本框架预留接口） |
+| **V1** | 公开 C++ SDK 与稳定 C ABI、D3D11 共享纹理（呈现走已验证的 `IDCompositionSurface` 拷贝；Spike 3 零拷贝路径失败）、AppContainer 收紧（python-mini/私有资产）、**私有桌面 + DACL 拒绝 + WinEventHook 审计**（由 Spike 4 验证）、完整性 `warn` 策略、Per-Monitor V2 + 多屏、预热池、完整状态机、桌面图标避让起步、崩溃恢复 | 否（本框架预留接口） |
 | **V2** | WorkerW 桌面挂靠（验证目标）、DComp 动画、Provider 权限声明、帧率分级、z-order 遮挡检测、精确图标避让、完整性 `strict` 与企业策略（WDAC/AppLocker） | 否 |
 | **V3** | 第一方内嵌 DLL、多用户会话、GPU 剖析、Rust/C# 绑定示例 | 否 |
 
 **MVP 明确不做**：D3D11 共享纹理与零拷贝呈现（Spike 3 决定 V1 路径）、公开 C++ SDK、私有桌面/窗口强制（V1）、桌面图标避让、遮挡检测、多屏、WorkerW 挂靠、键盘/文本/IME 输入、动画、emoji/复杂文本（V1 走 DirectWrite）；完整性策略只用 `dev`（`warn` 是 V1，`strict`/企业策略是 V2）。
 
-**第二轮评审决定（2026-12-20）**：MVP 起就直接使用 AppContainer（宽松 `allowed_dirs` 配置），不再走“普通进程 → AppContainer”迁移——MVP 与 V1 的启动代码路径相同，仅 manifest 的 `allowed_dirs`/`writable_dirs` 内容不同（ADR-021）。MVP 同时上线启动前完整性检查与分层警告策略（MVP `dev`、V1 `warn`、V2 `strict`/企业策略；ADR-020）。私有桌面窗口强制与 DComp 零拷贝路径分别由 Spike 4、Spike 3 验证，结果决定 V1 架构。
+**第二轮评审决定（2026-12-20）**：MVP 起就直接使用 AppContainer（宽松 `allowed_dirs` 配置），不再走“普通进程 → AppContainer”迁移——MVP 与 V1 的启动代码路径相同，仅 manifest 的 `allowed_dirs`/`writable_dirs` 内容不同（ADR-021）。MVP 同时上线启动前完整性检查与分层警告策略（MVP `dev`、V1 `warn`、V2 `strict`/企业策略；ADR-020）。私有桌面窗口强制由 Spike 4 验证（待做）；Spike 3 已失败，V1 走已验证的拷贝路径。
 
 **前置 Spike 结论（2026-12-20，详见 [Spike 1](../spikes/appcontainer-d3d11.md)、[Spike 2](../spikes/appcontainer-python.md)）**：
 
@@ -114,7 +114,7 @@ flowchart TB
 
 **追加 Spike（不阻塞 MVP，结果写入 ADR-018/019 与对应 spike 记录）**：
 
-- **Spike 3**：`DCompositionCreateSurfaceHandle` + `DuplicateHandle` + `CreateSurfaceFromHandle` 的共享 composition surface 零拷贝路径（Host 无拷贝呈现、Provider `BeginDraw` 直接渲染返回纹理、同步语义）。通过 → V1 零拷贝，拷贝降为 fallback；失败 → V1 走已验证的 `IDCompositionSurface` 拷贝并写明失败原因。
+- **Spike 3（失败，2026-12-20）**：`DCompositionCreateSurfaceHandle` → `DuplicateHandle` → `CreateSurfaceFromHandle` → `BeginDraw` 零拷贝路径失败：`CreateSurfaceFromHandle` 返回的是给 `SetContent` 用的不透明包装，Host/Provider 对其 QI `IDCompositionSurface` 均为 `0x80004002 E_NOINTERFACE`，无法 `BeginDraw`。按决策树 V1 走已验证的 `IDCompositionSurface` 拷贝；[记录](../spikes/dcomp-shared-surface.md)。
 - **Spike 4**：私有桌面 + Default 桌面 DACL 拒绝 `DESKTOP_CREATEWINDOW` + WinEventHook 审计三层窗口强制方案。通过 → V1 主防线；部分失败 → 逐层兜底，WinEventHook 永远只是审计，不是主防线。
 
 ## 6. 文档地图
