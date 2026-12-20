@@ -9,7 +9,7 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 
 ## 当前阶段
 
-**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 待做；Windows SDK 已确认可用；MVP 实现尚未开始。
+**阶段：MVP 实现准备**。框架 v1 已评审通过并合并 `main`；第二轮评审决策（ADR-020/021 等）已写入 `main`（`docs/framework-v2` 合并）；Spike 1/2 通过、Spike 3 失败（V1 走拷贝）、Spike 4 通过（私有桌面） ；Windows SDK 已确认可用；MVP 实现尚未开始。
 
 路线图见 [docs/framework/00-overview.md](docs/framework/00-overview.md) §5 与 [design 文档 §16](桌面卡片库设计思路.md)。
 
@@ -19,7 +19,7 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 - [x] MVP 前置 Spike 1：[AppContainer + D3D11 共享纹理 + DComp](docs/spikes/appcontainer-d3d11.md)（通过但需修正 DComp 呈现路径）
 - [x] MVP 前置 Spike 2：[AppContainer + Python 运行时](docs/spikes/appcontainer-python.md)（Python/Pillow 通过；实测 AppContainer 不禁止创建窗口）
 - [x] 追加 Spike 3：[DCompositionCreateSurfaceHandle 零拷贝路径](docs/spikes/dcomp-shared-surface.md)（失败：`CreateSurfaceFromHandle` 不返回 `IDCompositionSurface`；V1 走已验证拷贝路径）
-- [ ] 追加 Spike 4（私有桌面 + Default 桌面 DACL 拒绝 + WinEventHook 审计，不阻塞 MVP）
+- [x] 追加 Spike 4：[私有桌面 + DACL + 审计](docs/spikes/private-desktop.md)（私有桌面主防线通过；OpenDesktop(Default) 被 AppContainer 拒绝 err=5；DACL 已成功设置/恢复但未被实际触发；WinEventHook 未实现）
 - [x] 确认 Windows SDK / MSVC 工具链（SDK 实际位于 `D:\Windows Kits\10`；`vcvars64.bat` 可用，MSVC `/c` 编译 spike 源成功；Host 正式构建走 MSVC + Windows SDK，MinGW 仅 Spike 脚本默认）
 - [ ] MVP 实现：NormalWindowMode 下 Clock + Weather 两张卡片跑通闭环
 
@@ -34,7 +34,7 @@ CardKit 是一个运行在 Windows 上的桌面卡片平台：**Host 是唯一�
 
 - **MVP 起即 AppContainer（宽松配置）**：不再走“普通进程 → AppContainer”迁移；SDK `StartProvider(manifest)` 统一处理 profile + `allowed_dirs`(RX)/`writable_dirs`(M) ACL + 启动 + Job Object；manifest 新增 `allowed_dirs`/`writable_dirs`/`trust_policy`/`trusted_hashes`/`require_signature`/`require_hash_match`。
 - **启动前完整性检查（MVP 即做）**：文件/PE 头 → Authenticode 签名 → SHA-256 → 独占读句柄（TOCTOU 缓解）；自签名根 CA；`trust_policy`（`dev`/`warn`/`strict`）；警告 UI 默认取消、仅本次继续不持久化、无永不再提示、高风险需输入卡片类型名、继续写审计日志。
-- **Spike 3/4 结果决定 V1 架构**：Spike 3 失败 → V1 使用已验证的 `IDCompositionSurface` 拷贝；Spike 4 通过 → V1 私有桌面 + Default 桌面 DACL 拒绝 + WinEventHook 仅审计；否则逐层 fallback。
+- **Spike 3/4 结果决定 V1 架构**：Spike 3 失败 → V1 使用已验证的 `IDCompositionSurface` 拷贝；Spike 4 → V1 私有桌面（通过）+ Default 桌面 DACL 拒绝（已设置，未实际触发）+ WinEventHook/EnumDesktopWindows 仅审计（WinEventHook 待实现）。
 - **GitHub**：暂不推送，等 MVP 首个可跑版本出来后再推（本地 `main`/分支保持干净）。
 
 ## 目录结构
@@ -73,7 +73,7 @@ powershell -ExecutionPolicy Bypass -File tools/spikes/appcontainer-d3d11/run.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/spikes/appcontainer-python/run.ps1 -RebuildMini
 ```
 
-Spike 3 的脚本与记录见 `tools/spikes/dcomp-shared-surface/` 与 `docs/spikes/dcomp-shared-surface.md`；Spike 4 待补。
+Spike 3：`tools/spikes/dcomp-shared-surface/` 与 `docs/spikes/dcomp-shared-surface.md`；Spike 4：`tools/spikes/private-desktop/` 与 `docs/spikes/private-desktop.md`（`run.ps1` 会临时改/恢复 Default 桌面 DACL）。
 
 ## 贡献流程
 

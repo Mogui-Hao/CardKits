@@ -85,7 +85,7 @@ flowchart TB
 - **频率限制**：同一 Provider 60 秒内拒绝/继续超过 3 次 → 暂停并提示“请检查配置”。
 - **警告 UI 工程化（MVP 就要做）**：内容具体（失败原因/manifest 期望值/实际值/文件路径/签名状态/可能原因）；**默认焦点在“取消”**；无“永不再提示”；“仅本次继续”不持久化；持久化只能走“信任此版本并更新 manifest”（二次确认/输入确认）；高风险继续需输入卡片类型名；**任何一次“继续”都写审计日志**（时间、Provider、失败类型、用户、签名状态、哈希对比）。
 
-## 5. 窗口边界：私有桌面 + DACL + 审计（V1 方案，Spike 4 验证）
+## 5. 窗口边界：私有桌面 + DACL + 审计（V1 方案，Spike 4 已验证）
 
 **目标从“物理禁止创建窗口”改为“Provider 窗口不产生用户可见效果”**：AppContainer 无法阻止 `CreateWindowExW`（Spike 2），Job Object 不提供窗口限制，API Hook 易绕过；私有桌面可让窗口存在但用户看不到、不抢焦点、不进任务栏/Alt-Tab。
 
@@ -99,10 +99,10 @@ flowchart TB
 ```
 
 - **第一道（主）**：`CreateDesktopW(L"CardKit.Private", ..., GENERIC_ALL, nullptr)`，`STARTUPINFO.lpDesktop = L"CardKit.Private"`，Provider 以 AppContainer + 私有桌面启动；其窗口、焦点、任务栏、Alt-Tab 均不涉及默认桌面。Host 可用 `EnumDesktopWindows(hDesk, ...)` 审计私有桌面窗口。
-- **第二道**：对 Default 桌面 DACL 给该 AppContainer SID 添加 **Deny `DESKTOP_CREATEWINDOW`**。桌面 DACL 与 AppContainer capability 是两回事；一次性配置。若 Provider 试图 `SetThreadDesktop(OpenDesktop("Default"))` 成功，第二道仍需拦住 Default 桌面的窗口创建（Spike 4 验证）。
+- **第二道**：对 Default 桌面 DACL 给该 AppContainer SID 添加 **Deny `DESKTOP_CREATEWINDOW`**。桌面 DACL 与 AppContainer capability 是两回事；一次性配置。Spike 4 中 Provider 的 `OpenDesktop("Default")` 已被 AppContainer 拒（err=5），未能实际触发 DACL 路径；Host 对该 DACL 的设置/恢复均成功（err=0），保留作纵深防御。
 - **第三道（审计）**：`SetWinEventHook(EVENT_OBJECT_CREATE, ...)` 监听；发现 Provider PID 创建窗口 → 私有桌面正常 / Default 桌面 → 终止并告警。**WINEVENT_OUTOFCONTEXT 走消息队列、事件可能延迟、系统派发有限速**，所以 WinEventHook 永远只是审计，不是主强制。
 
-**Spike 4 待验证（不阻塞 MVP）**：① 私有桌面 + AppContainer 下 `CreateWindowExW`/`ShowWindow` 是否成功；② 对默认桌面用户是否不可见（截图验证）；③ Provider `SetThreadDesktop(OpenDesktop("Default"))` 是否成功；④ 若成功，Default 桌面 DACL 拒绝 `DESKTOP_CREATEWINDOW` 后 `CreateWindowExW` 是否失败；⑤ Host 如何用 `EnumDesktopWindows(hDesk, ...)` 审计。结果：全通过 → 私有桌面 + DACL 为主防线，WinEventHook 审计；部分通过 → 逐层兜底；全失败 → WinEventHook 审计 + 文档列风险（最后 fallback）。
+**Spike 4 结果（2026-12-20，通过；见 [记录](../spikes/private-desktop.md)）**：① 私有桌面 + AppContainer 下 `CreateWindowExW` + `ShowWindow` 成功（`IsWindowVisible=1`，需 Host 给 SID 授 `DESKTOP_ALL_ACCESS`）；② 默认桌面 `FindWindowW` 找不到该窗口，截图中心 RGB 非洋红（不可见）；③ Provider `OpenDesktopW("Default", GENERIC_ALL/具体权限)` 均被拒 err=5，`SetThreadDesktop` 无句柄可用，桌面保持私有；④ Host 成功用 `SetSecurityInfo` 加 Deny `DESKTOP_CREATEWINDOW`（err=0）并恢复旧 DACL（err=0），但因第③步已拒绝，DACL 路径**未被实际触发**（未为测试人为放权）；⑤ Host `EnumDesktopWindows(hDesk, ...)` 找到私有窗口并核对 PID 成功。**结论**：私有桌面为主防线成立；DACL 作为纵深防御保留；WinEventHook 审计未在本 spike 实现（以 EnumDesktopWindows 审计验证），正式 V1 补做。MVP 阶段仍为架构契约。
 
 MVP 阶段：Provider 不创建窗口是**架构契约**（开发者遵守）；V1 由私有桌面强制执行。
 

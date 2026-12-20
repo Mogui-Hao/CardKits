@@ -58,7 +58,7 @@ sequenceDiagram
 - 心跳：Provider 每 5s 发 `Heartbeat`；Host 15s 未收到即判失联并进入崩溃流程。
 - 版本协商：`Hello(proto_versions[])` ↔ `Welcome(selected, supported_range[])`；不兼容则 Host 拒绝并指示升级。
 - **启动前完整性检查（ADR-020，MVP 即做）**：文件可读 → PE 头基本检查 → Authenticode 签名（WinVerifyTrust）→ SHA-256 对比 `trusted_hashes` → 独占读句柄保持到 `CreateProcess` 完成（TOCTOU 缓解）。检查结果按 trust policy（`dev`/`warn`/`strict`）分层处理；详细流程、失败分层与警告 UI 要求见 [provider-integrity.md](../details/host/provider-integrity.md)。
-- **窗口边界**：MVP 阶段“Provider 不创建窗口”是架构契约（AppContainer 不阻止创建窗口，Spike 2 已证实）；V1 由私有桌面 + Default 桌面 DACL 拒绝 + WinEventHook 审计三层强制（Spike 4 验证，见 [07-security.md](07-security.md)）。
+- **窗口边界**：MVP 阶段“Provider 不创建窗口”是架构契约（AppContainer 不阻止创建窗口，Spike 2 已证实）；V1 由私有桌面 + Default 桌面 DACL 拒绝 + 审计三层强制（Spike 4 已验证私有桌面；见 [07-security.md](07-security.md) 与 [private-desktop.md](../spikes/private-desktop.md)）。
 
 ## 3. 回调契约
 

@@ -6,7 +6,7 @@
 
 - **MVP 起**所有 Provider 进 AppContainer（宽松配置，ADR-021）：同一套 `StartProvider(manifest)` 代码路径，与 V1 的差别只是 `allowed_dirs`/`writable_dirs` 内容。
 - **MVP 的宽松配置**：`allowed_dirs` 可包含开发目录与系统 Python 目录（如 `D:\Python\Python313`）、资产目录；`writable_dirs` 为开发状态目录。V1 收紧为 `python-mini` 运行时（约 213MB 副本）+ Provider 私有资产。
-- **私有桌面**（V1，Spike 4 待验证）：窗口主防线；MVP 阶段“Provider 不创建窗口”是架构契约（AppContainer 不阻止窗口创建，Spike 2）。
+- **私有桌面**（V1，Spike 4 已验证）：窗口主防线；MVP 阶段“Provider 不创建窗口”是架构契约（AppContainer 不阻止窗口创建，Spike 2）。
 
 ## 2. `StartProvider(manifest)` 流程（SDK 统一入口）
 
@@ -68,7 +68,7 @@ sequenceDiagram
 - 以 `CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT`（需要时 `CREATE_NO_WINDOW`）创建；**先 `AssignProcessToJobObject(hJob, pi.hProcess)` 再 `ResumeThread`**；Job 设 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`（并按限额策略加内存/CPU 限制）。
 - 命令行传该 Provider 专属 pipe 名 + 一次性 token；token 只用于连接建立期，身份始终以 `GetNamedPipeClientProcessId` + token 查询为准。
 
-## 3. 私有桌面方案（V1，Spike 4 待验证）
+## 3. 私有桌面方案（V1，Spike 4 已验证）
 
 目标不是“物理禁止创建窗口”（OS 层无可靠手段），而是 **“Provider 窗口不产生用户可见效果”**。
 
@@ -84,13 +84,13 @@ HDESK hDesk = CreateDesktopW(L"CardKit.Private", nullptr, nullptr, 0,
 
 - Provider 可 `CreateWindowExW`/`ShowWindow` 成功，但窗口只存在于私有桌面：默认桌面用户看不到，不抢焦点，不进任务栏/Alt-Tab。
 - 需要为每个 Host 会话保留 `HDESK` 句柄；是否每个 Provider 一个桌面（更好的隔离）或共享一个 `CardKit.Private` 桌面，实现时定；关闭时 `CloseDesktop`。
-- **Spike 4 待验证**：AppContainer + 私有桌面的 `CreateWindowExW`/`ShowWindow` 是否成功；默认桌面截图是否看不到；`SetThreadDesktop(OpenDesktop("Default"))` 是否允许。
+- **Spike 4 实测（2026-12-20，见 [private-desktop.md](../../spikes/private-desktop.md)）**：AppContainer + 私有桌面 `CreateWindowExW`/`ShowWindow` 成功，默认桌面 `FindWindowW` 找不到且截图非洋红；`OpenDesktop("Default")` 被拒 err=5（`SetThreadDesktop` 无句柄）；Host `EnumDesktopWindows(hDesk)` 审计成功；Host 成功设置并恢复 Default DACL Deny `DESKTOP_CREATEWINDOW`（未实际触发）。**私有桌面需给 AppContainer SID 授 `DESKTOP_ALL_ACCESS`。**
 
 ### 3.2 第二道：Default 桌面 DACL 拒绝 `DESKTOP_CREATEWINDOW`
 
 - 对 Default 桌面对象的安全描述符，给该 AppContainer SID 添加 **Deny** ACE，mask 至少含 `DESKTOP_CREATEWINDOW`（0x0002）；可同时拒绝 `DESKTOP_SWITCHDESKTOP` 等（实现时定）。桌面 DACL 与 AppContainer capability 正交。
 - 用 `GetSecurityInfo`/`SetSecurityInfo`（`SE_WINDOW_OBJECT`）或 `SetUserObjectSecurity` 在 Host 安装/登录初始化时**一次性**设置（幂等；需保留原有 ACE并只加/维护该 Deny ACE）。要确认 Deny ACE 对 AppContainer 低完整性令牌生效。
-- 这是防止 Provider 通过 `SetThreadDesktop(OpenDesktop("Default"))` 绕过第一道后仍在默认桌面创建窗口的兜底；**Spike 4 验证第四点**：DACL 拒绝后 `CreateWindowExW` 是否失败。
+- 这是防止 Provider 通过 `SetThreadDesktop(OpenDesktop("Default"))` 绕过第一道后仍在默认桌面创建窗口的兜底；Spike 4 中 `OpenDesktop("Default")` 已被 AppContainer 拒绝 err=5，因此 DACL 拒绝后的 `CreateWindowExW` 未能实际触发；Host 的 DACL 设置/恢复成功（err=0），保留作纵深防御。
 - 若 `SetThreadDesktop` 失败 → 第一道足够；若成功但 DACL 使 `CreateWindowExW` 失败 → 第二道承担主责，方案仍成立。
 - 权限：修改桌面 DACL 可能需要调用者对该桌面对象有 `WRITE_DAC`；Host 在用户会话内通常可设；实现时若失败需记录并进入降级（不可静默）。
 
@@ -98,7 +98,7 @@ HDESK hDesk = CreateDesktopW(L"CardKit.Private", nullptr, nullptr, 0,
 
 - `SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_CREATE, nullptr, AuditCallback, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)`。
 - 回调中取 `idObject == OBJID_WINDOW`；`GetWindowThreadProcessId` 查 pid 是否属于受管 Provider；确认窗口所在桌面（线程桌面 `GetThreadDesktop` + `GetUserObjectInformation(UOI_NAME)` 或 `EnumDesktopWindows(hDesk)` 成员关系）：私有桌面 → 记录为正常；Default 桌面 → 前两道漏了，记录审计、终止该 Provider、告警。
-- **只作审计**：`WINEVENT_OUTOFCONTEXT` 走消息队列（窗口已存在数毫秒）、系统派发有限速/可丢事件，不能作为物理强制；不能依赖它阻止窗口出现。
+- **只作审计（Spike 4 未实现 WinEventHook，仅用 `EnumDesktopWindows` 做审计验证）**：`WINEVENT_OUTOFCONTEXT` 走消息队列（窗口已存在数毫秒）、系统派发有限速/可丢事件，不能作为物理强制；不能依赖它阻止窗口出现。
 - Host 侧可另用 `EnumDesktopWindows(hDesk, ...)` 周期/按需核对私有桌面窗口归属（审计用）。
 
 ### 3.4 Spike 4 检查表
