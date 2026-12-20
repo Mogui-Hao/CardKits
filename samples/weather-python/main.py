@@ -7,8 +7,9 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT / 'sdk-python') not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT / 'sdk-python'))
+for _path in (REPO_ROOT / 'sdk-python', REPO_ROOT / 'build' / 'sdk-python'):
+    if _path.exists() and str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 from cardkit import ProviderRuntime
 
