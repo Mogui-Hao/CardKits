@@ -6,3 +6,5 @@ MVP 前置 Spike（均已完成，2026-12-20；详见各自记录）：
 - [appcontainer-python.md](appcontainer-python.md) — AppContainer + Python 运行时：**Python/Pillow/系统字体通过**；**推翻“AppContainer 禁止创建窗口”的前提**（实测可创建可见窗口，Host 可确认）。
 
 证据在 `artifacts/`。规则：记录环境、步骤、原始证据、结论（通过/失败/部分通过）、对路线的影响、遗留问题。
+
+- [dcomp-shared-surface.md](dcomp-shared-surface.md) — **追加 Spike 3（失败）**：`DCompositionCreateSurfaceHandle` + `CreateSurfaceFromHandle` 不返回 `IDCompositionSurface`（QI E_NOINTERFACE），无法 `BeginDraw`；V1 按决策树走已验证的 `IDCompositionSurface` 拷贝路径。
