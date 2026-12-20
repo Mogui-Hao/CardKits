@@ -6,7 +6,10 @@
 
 - `DefaultManifestDir()` = `%LOCALAPPDATA%\CardKit\providers`（通过 `GetEnvironmentVariableW(LOCALAPPDATA)`，不写死盘符/用户名）。
 - `ManifestStore(dir).Scan(&warnings)`：扫描目录下 `*.json` 普通文件（忽略其他扩展名/子目录），逐个 `LoadManifest`；**无效文件跳过并写入 warnings**；返回按 `card_type` 排序的 manifest 列表。
-- `LoadManifest(file, out, &error)`：自实现的小型 JSON 解析器（object/array/string/number/bool/null；不支持 `\uXXXX` 转义，含 `\u` 的 manifest 会在 warning 中报错），校验后填充 `Manifest`。
+- `LoadManifest(file, out, &error)`：自实现的小型 JSON 解析器（object/array/string/number/bool/null；**UTF-8 BOM 会被跳过**；不支持 `\uXXXX` 转义，非 ASCII 请直接写 UTF-8；重复 key 保留第一个；`strtod` 会接受 `NaN`/`Infinity`/`+1` 前缀，属 V1 收紧 backlog）。校验后填充 `Manifest`。
+- **可选字段类型错误不再被吞**：`appcontainer_name` / `display_name` / `version` 若不是 string，`LoadManifest` 返回 false 并给出带字段名的错误。
+- **重复 card_type**：`Scan` 先按 `(card_type, source filename)` 排序，保留文件名最小的那个，其余重复项写入 warnings（`duplicate card_type ... ignored`）并跳过。
+- **目录不存在**：`Scan` 返回空 vector 且**不写 warning**（首次运行正常情况）。
 
 ## 2. 已解析字段
 
@@ -26,9 +29,9 @@
 
 ## 3. 测试（2026-12-20）
 
-- `cardkit_manifest_store_tests`：**26 checks，0 failures**。
-- 覆盖：临时目录扫描两个有效 manifest（weather 全字段 + clock 仅必填）；无效 JSON 跳过并 warning；`trust_policy=dev` manifest 被拒并 warning；非 `.json` 文件忽略；字段值/默认值/排序/来源文件；`LoadManifest` 缺失文件失败；`DefaultManifestDir()` 以 `CardKit\providers` 结尾。
-- 未覆盖/未做：真实 `%LOCALAPPDATA%` 目录端到端扫描、重复 card_type 冲突、所有字段组合的非法类型（部分可选字段类型错误目前不会让 Load 失败？实际 optional string 的 `GetString` 失败会被忽略；V1 补严格校验）。
+- `cardkit_manifest_store_tests`：**42 checks，0 failures**。
+- 覆盖：临时目录扫描两个有效 manifest（weather 全字段 + clock 仅必填）；无效 JSON 跳过并 warning；`trust_policy=dev` manifest 被拒并 warning；非 `.json` 文件忽略；字段值/默认值/排序/来源文件；`LoadManifest` 缺失文件失败；`DefaultManifestDir()` 以 `CardKit\providers` 结尾；**UTF-8 BOM 接受**；**可选字段类型错误分别报错**；**重复 card_type 只保留文件名最小者并 warning**；**缺失目录返回空且无 warning**；**LOCALAPPDATA 未设时 DefaultManifestDir 为空**。
+- 未覆盖/未做：真实 `%LOCALAPPDATA%` 目录端到端扫描；**`dev` 用户配置读取尚未实现**（`%LOCALAPPDATA%\CardKit\config.json` 或注册表，优先级 用户配置 > manifest > 默认 warn；步骤 8 继续）；JSON 的 `NaN`/`Infinity`/`+1` 非标准语法收紧；`\uXXXX` 转义支持。
 
 ## 4. 尚未实现（步骤 8 其余）
 

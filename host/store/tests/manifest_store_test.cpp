@@ -80,6 +80,65 @@ int main() {
   CHECK(default_dir.filename() == L"providers");
   CHECK(default_dir.parent_path().filename() == L"CardKit");
 
+  // BOM (UTF-8) is accepted for files loaded via LoadManifest.
+  WriteFile(base / L"bom_manifest.txt", "\xEF\xBB\xBF{ \"card_type\": \"com.example.bom\", \"exe\": \"bom.exe\" }");
+  {
+    Manifest bom; std::wstring bom_error;
+    CHECK(LoadManifest(base / L"bom_manifest.txt", bom, &bom_error));
+    CHECK(bom.card_type == "com.example.bom");
+  }
+
+  // Optional string type errors must be reported (not silently ignored).
+  WriteFile(base / L"bad_display.json", R"json({ "card_type": "com.example.bad2", "exe": "x.exe", "display_name": 123 })json");
+  {
+    Manifest bad; std::wstring bad_error;
+    CHECK(!LoadManifest(base / L"bad_display.json", bad, &bad_error));
+    CHECK(bad_error.find(L"display_name") != std::wstring::npos);
+  }
+  WriteFile(base / L"bad_version.json", R"json({ "card_type": "com.example.bad3", "exe": "x.exe", "version": 2 })json");
+  {
+    Manifest bad; std::wstring bad_error;
+    CHECK(!LoadManifest(base / L"bad_version.json", bad, &bad_error));
+    CHECK(bad_error.find(L"version") != std::wstring::npos);
+  }
+  WriteFile(base / L"bad_appcontainer.json", R"json({ "card_type": "com.example.bad4", "exe": "x.exe", "appcontainer_name": true })json");
+  {
+    Manifest bad; std::wstring bad_error;
+    CHECK(!LoadManifest(base / L"bad_appcontainer.json", bad, &bad_error));
+    CHECK(bad_error.find(L"appcontainer_name") != std::wstring::npos);
+  }
+
+  // Duplicate card_type: deterministic keep (filename order) + warning; both duplicate candidates still parse.
+  WriteFile(base / L"zz-clock-dup.json", R"json({ "card_type": "com.example.clock", "exe": "C:/providers/other-clock.exe" })json");
+  {
+    std::vector<std::wstring> dup_warnings;
+    const auto unique_manifests = ManifestStore(base).Scan(&dup_warnings);
+    CHECK(unique_manifests.size() == 2);  // clock + weather; duplicate ignored
+    CHECK(dup_warnings.size() >= 1);
+    bool saw_duplicate = false;
+    for (const auto& warning : dup_warnings) if (warning.find(L"duplicate card_type") != std::wstring::npos) saw_duplicate = true;
+    CHECK(saw_duplicate);
+    bool clock_is_first = false;
+    for (const auto& manifest : unique_manifests) if (manifest.card_type == "com.example.clock" && manifest.source_file.filename() == L"clock.json") clock_is_first = true;
+    CHECK(clock_is_first);
+  }
+
+  // Missing directory is a normal first-run state: empty result, no warnings.
+  {
+    std::vector<std::wstring> missing_warnings;
+    const auto missing = ManifestStore(base / L"does-not-exist").Scan(&missing_warnings);
+    CHECK(missing.empty()); CHECK(missing_warnings.empty());
+  }
+
+  // DefaultManifestDir with LOCALAPPDATA unset returns empty; restore afterwards.
+  {
+    wchar_t saved[32768]; const DWORD saved_len = GetEnvironmentVariableW(L"LOCALAPPDATA", saved, 32768);
+    SetEnvironmentVariableW(L"LOCALAPPDATA", nullptr);
+    CHECK(DefaultManifestDir().empty());
+    if (saved_len > 0 && saved_len < 32768) SetEnvironmentVariableW(L"LOCALAPPDATA", saved);
+    CHECK(!DefaultManifestDir().empty());
+  }
+
   std::filesystem::remove_all(base, ec);
   std::printf("manifest store tests: %d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;
