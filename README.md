@@ -65,28 +65,62 @@ cardkit/
 
 目录职责与文件清单见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/framework/00-overview.md](docs/framework/00-overview.md) §6。
 
-## 如何运行示例
+## 快速开始（5 分钟看到两张卡片）
 
-当前阶段尚无可运行示例。MVP 完成后，本节将给出从仓库构建 Host、安装 `clock-python` / `weather-python` manifest、以及运行 `cardkit-cli add ...` 的完整命令。
+前置：Windows 11、Visual Studio 2026（MSVC C++20 + Windows SDK 10.0.26100+）、CMake ≥ 3.24、Python 3.13、PowerShell。需要交互式桌面（DComp 窗口）。
 
-目前可运行的是前置 Spike（均为独立实验，不是 MVP 实现；Spike 1/2/4 有 `run.ps1`，Spike 3 步骤见其记录）：
-
+### 1) 建虚拟环境并装 Python 依赖
 ```powershell
-# Spike 1: AppContainer + D3D11 共享纹理 + DComp（MinGW 编译；需要交互桌面做屏幕截图验证）
-powershell -ExecutionPolicy Bypass -File tools/spikes/appcontainer-d3d11/run.ps1
-
-# Spike 2: AppContainer + Python（首次 -RebuildMini 复制约 213MB 最小运行时）
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/spikes/appcontainer-python/run.ps1 -RebuildMini
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install pybind11 pillow
 ```
 
-Spike 3：`tools/spikes/dcomp-shared-surface/` 与 `docs/spikes/dcomp-shared-surface.md`；Spike 4：`tools/spikes/private-desktop/` 与 `docs/spikes/private-desktop.md`（`run.ps1` 会临时改/恢复 Default 桌面 DACL）。
+### 2) 配置并构建 host.exe + Python native 桥
+```powershell
+$pydir = (python -m pybind11 --cmakedir).Trim()
+cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DBUILD_TESTING=ON -Dpybind11_DIR="$pydir" -DPython_EXECUTABLE="$PWD\.venv\Scripts\python.exe"
+cmake --build build --config Release --target cardkit-host cardkit_python_native -- /m
+```
+构建产物：`build\host\Release\cardkit-host.exe` 与 `build\sdk-python\_native.cp313-win_amd64.pyd`（路径随生成器/配置可能不同）。
 
-**Spike 复现参数（环境变量/参数清单）**：
+### 3) 准备 python-mini（Spike 2 产物，约 213MB，gitignore）
+若 `tools\spikes\appcontainer-python\build\python-mini\python.exe` 已存在可跳过；否则：
+```powershell
+$env:CARDKIT_SPIKE_PYTHON_HOME = "<你的 Python 3.13 安装目录>"
+# 如 g++ 不在 PATH：$env:MINGW_GXX = "<mingw g++.exe>"
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/spikes/appcontainer-python/run.ps1 -RebuildMini
+```
+详见 [docs/spikes/appcontainer-python.md](docs/spikes/appcontainer-python.md)。
 
-- `-Compiler <path>` 或 `$env:MINGW_GXX`：MinGW `g++` 路径（缺省走 PATH 上的 `g++`）。
-- `-PythonHome <dir>` 或 `$env:CARDKIT_SPIKE_PYTHON_HOME`：Python 3.13 安装目录（Spike 2 首次运行或 `-RebuildMini` 时需要）。
-- `-RebuildMini`：重新从 Python 安装目录复制约 213MB 的最小运行时。
-- Spike 2 字体使用 `%SystemRoot%\Fonts\arial.ttf`（系统固定路径）；构建/输出目录由脚本相对定位（`build/`、`out/`，均 gitignore）。
+### 4) 安装两个示例 manifest 到 %LOCALAPPDATA%\CardKit\providers\
+```powershell
+.\tools\setup-samples.ps1
+```
+脚本会按本仓库绝对路径写入 `clock.json` / `weather.json`（allowed_dirs 指向 python-mini、sdk-python、build/sdk-python、样例目录；writable 指向 `%LOCALAPPDATA%\CardKit\writable`）。可用 `-PythonMini <dir>` / `-BuildDir <dir>` 覆盖。
+
+### 5) 启动
+```powershell
+.\build\host\Release\cardkit-host.exe
+# 冒烟自动退出：
+.\build\host\Release\cardkit-host.exe --duration 10
+```
+- 默认读取 `%LOCALAPPDATA%\CardKit\providers\` 与 `%LOCALAPPDATA%\CardKit\layout.json`；
+- 可选参数：`--manifest-dir <dir>`、`--snapshot <layout.json>`、`--width <px>`、`--height <px>`、`--duration <seconds>`；
+- 默认窗口 420×220：Clock 在 (20,20)，Weather 在 (220,20)；左键点 Weather 的 Refresh 按钮（温度 22↔24 切换）；
+- 首次启动把两个实例的位置写入 layout.json；下次启动由 HostStartup 按快照恢复；关闭（Ctrl+C）时 Job 清理 Provider；
+- 若完整性检查 Warn（例如替换 python.exe 导致签名/哈希变化），会在终端提示：普通警告输入 `y`；高风险须输入 card_type 才能继续，继续会写 `%LOCALAPPDATA%\CardKit\logs\integrity.log`。
+
+### 6) 跑测试（可选）
+```powershell
+ctest --test-dir build -C Release --output-on-failure
+```
+AppContainer E2E 需要 CTest 注入的 `PYTHONPATH=<build>/sdk-python;<repo>/sdk-python` 与环境里的 python-mini；单独运行 test exe 可能缺 `_native`。
+
+### 前置 Spike（可选，独立实验；不是 MVP 实现）
+- [Spike 1](docs/spikes/appcontainer-d3d11.md)、[Spike 2](docs/spikes/appcontainer-python.md)、[Spike 3](docs/spikes/dcomp-shared-surface.md)、[Spike 4](docs/spikes/private-desktop.md)。
+- 复现参数：`-Compiler <path>` 或 `$env:MINGW_GXX`（MinGW g++）；`-PythonHome <dir>` 或 `$env:CARDKIT_SPIKE_PYTHON_HOME`；`-RebuildMini` 重新复制约 213MB 最小运行时；Spike 2 字体用 `%SystemRoot%\Fonts\arial.ttf`。
+- Spike 4 的 run.ps1 会临时改/恢复 Default 桌面 DACL。
 
 ## 贡献流程
 
